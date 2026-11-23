@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RatioJarvis</string>
+    <string name="channel_name">Jarvis hört zu</string>
+    <string name="notification_idle">Wartet auf „Jarvis“</string>
+    <string name="notification_no_wake">Aktiv – Weckwort aus</string>
+    <string name="notification_stop">Stopp</string>
+</resources>
