@@ -3,6 +3,11 @@ name: APK bauen
 on:
   push:
     branches: [main]
+    # RatioWake (wake/) hat einen eigenen Workflow und soll RatioJarvis nicht neu bauen.
+    paths-ignore:
+      - "wake/**"
+      - "docs/**"
+      - ".github/workflows/wake.yml"
   workflow_dispatch:
 
 permissions:
