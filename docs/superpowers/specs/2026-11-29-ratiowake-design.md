@@ -100,6 +100,30 @@ Mikrofon 16 kHz ──► WakeService (Vordergrunddienst, Typ microphone)
 | Akku bei Bildschirm aus | Schalter „Auch bei ausgeschaltetem Bildschirm“, Verbrauch erst am Gerät messbar |
 | Mikrofon belegt, während Claude zuhört | Android liefert dem Dienst dann Stille; 4 s Sperrzeit nach Treffer |
 
-## 7. Abgleich nach der Umsetzung
+## 7. Abgleich nach der Umsetzung (2026-11-29)
 
-Wird nach dem Build ausgefüllt.
+Build: GitHub-Actions-Lauf 46213402957, erfolgreich im ersten Anlauf. APK 24 MB,
+`de.ratio.wake` 0.1.0, nur arm64, signiert mit dem RatioJarvis-Testschlüssel.
+
+| Planpunkt | Stand | Beleg |
+|---|---|---|
+| Z1 Erkennung auf dem Gerät | erfüllt | Kotlin-Detektor läuft im CI über eine echte Aufnahme; Python-Vergleich mit dem Original: Abweichung 0,0000 |
+| Z2 Claude wie per Power-Taste | gebaut, am Gerät ungeprüft | `showAssist()` mit Rückfallkette; ob Claude darauf reagiert, zeigt erst „Jetzt testen“ am Handy |
+| Z3 Hintergrund und Bildschirm aus | gebaut, am Gerät ungeprüft | Vordergrunddienst Typ microphone, Wake-Lock, Hinweis nach Neustart |
+| Z4 Empfindlichkeit mit Live-Wert | erfüllt (Code), am Gerät ungeprüft | Regler 0,30–0,90, Anzeige „jetzt / Spitze / ausgelöst“ |
+| Z5 APK über festen Link | erfüllt | `releases/download/wake/RatioWake.apk`, Release nicht „latest“ |
+| Anti-Ziel: Audio bleibt lokal | erfüllt | keine INTERNET-Berechtigung im Manifest der APK |
+| Anti-Ziel: RatioJarvis bleibt heil | erfüllt | `latest` zeigt weiter auf Release `test`, App-Code unverändert |
+| Schritt 6 Tests | erfüllt | 5 Tests Auslöse-Logik, 3 Tests Detektor, im CI gelaufen |
+| Schritt 8 lokale Typprüfung | erfüllt | kotlinc gegen android.jar (API 36), ohne Fehler |
+
+**Abweichungen vom Plan**
+- Der Detektor-Test liegt im CI statt lokal, weil es hier keine ONNX-Runtime für die JVM gibt.
+- `build.yml` lief beim ersten Push einmal mit, weil die Datei selbst geändert wurde. Ab jetzt
+  ignoriert sie `wake/**` und `docs/**`.
+
+**Offen (nur am Gerät prüfbar)**
+- Erkennt das Modell Alexanders „Hey Jarvis“ zuverlässig? Für das Wort gab es keine Testaufnahme;
+  geprüft ist nur, dass die Pipeline stimmt und das Modell bei fremden Wörtern still bleibt.
+- Reagiert Claude auf den Assistenten-Aufruf, auch bei gesperrtem Bildschirm?
+- Hält HyperOS den Dienst am Leben, und wie hoch ist der Akkuverbrauch?
