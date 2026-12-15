@@ -233,6 +233,9 @@ function Install-ConsoleFiles([string]$Sid, [string]$ProfilePath) {
     & robocopy.exe $source $target /MIR /XF @AdminOnlyFiles /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
     # robocopy meldet Erfolg mit Codes unter 8.
     if ($LASTEXITCODE -ge 8) { throw "Kopieren nach $target fehlgeschlagen (robocopy $LASTEXITCODE). Läuft die Konsole noch?" }
+    # Aus einem heruntergeladenen Release tragen die Dateien die Download-Markierung, und robocopy kopiert sie mit.
+    # SmartScreen könnte den unsignierten Wächter sonst aufhalten, wenn Windows ihn als Shell startet.
+    Get-ChildItem -LiteralPath $target -Recurse -File | Unblock-File
     & icacls.exe $target /grant "*${Sid}:(OI)(CI)M" /T /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Schreibrecht für $UserName nicht gesetzt (icacls $LASTEXITCODE)." }
     Remove-StaleInstallFiles $target

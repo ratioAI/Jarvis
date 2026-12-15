@@ -43,7 +43,7 @@ Das Skript lässt sich wiederholen; was schon eingerichtet ist, bleibt. Es fragt
 1. Windows-Version prüfen.
 2. Konto „Konsole“ als Standardbenutzer anlegen.
 3. Profil des Kontos erzeugen.
-4. Dateien nach `C:\Users\Konsole\AppData\Local\Programs\Jarvis` kopieren, ohne Setup-Skripte und `Autologon64.exe`. Das Konto darf sie ändern, damit Updates ohne Adminrechte gehen.
+4. Dateien nach `C:\Users\Konsole\AppData\Local\Programs\Jarvis` kopieren, ohne Setup-Skripte und `Autologon64.exe`, und die Download-Markierung eines heruntergeladenen Releases entfernen. Das Konto darf die Dateien ändern, damit Updates ohne Adminrechte gehen.
 5. Im Benutzer-Hive des Kontos den Wächter als Shell eintragen, Benachrichtigungen aus-, den Spielmodus und die Hintergrundaufnahme der Game Bar (für „Clip“) einschalten.
 6. Verknüpfung „Jarvis“ auf den Desktop des Kontos legen (für den Desktop-Modus).
 7. Autologon mit Sysinternals Autologon. Liegt `Autologon64.exe` nicht neben dem Skript, lädt es die Datei von live.sysinternals.com und startet sie nur mit gültiger Signatur von Microsoft. Das Passwort liegt danach verschlüsselt als LSA-Geheimnis, nicht im Klartext in der Registry. Autologon bekommt es kurz auf der Befehlszeile; ein Passwort mit Leerzeichen darf deshalb nicht auf `\` enden.
@@ -137,7 +137,7 @@ Die Update-Prüfung der Konsole fragt GitHub direkt, nicht über das VPN.
 
 Kacheln für Netflix, Disney+, Prime Video, Joyn, ARD Mediathek, ZDFmediathek, YouTube und Spotify. Netflix und andere Dienste mit Kopierschutz laufen in Microsoft Edge im App-Modus mit eigenem Profil (`%LocalAppData%\Jarvis\edge-profile`). Endet Edge, kommt die Konsole zurück. YouTube läuft als `youtube.com/tv` im eingebauten Browser; dort sendet das Steuerkreuz Pfeiltasten.
 
-VPN lässt sich pro Kachel ein- und ausschalten. Standard: nur YouTube mit VPN, weil die anderen Dienste VPN-Adressen oft sperren.
+YouTube läuft im eingebauten Browser und damit immer über VPN. Für die anderen Kacheln lässt sich VPN einzeln einschalten; Standard ist aus, weil die Dienste VPN-Adressen oft sperren.
 
 ## Handy-Tastatur
 
@@ -150,7 +150,7 @@ Längere Texte lassen sich auf dem Handy tippen. In den Einstellungen einschalte
 ## Updates
 
 - Releases tragen das Tag `v<Version>`. Jarvis liest die Release-Liste dieses Repos und nimmt das neueste `v…`; Entwürfe und Vorabversionen zählen nicht.
-- Ein Release enthält `Jarvis-win-x64.zip` (Inhalt von `publish\`), `latest.json` mit Version, Dateiname und SHA-256 des Zips und `latest.json.sig`. Signiert wird mit dem Update-Schlüssel, den auch Ratio VPN nutzt (ECDSA P-256).
+- Ein Release enthält `Jarvis-win-x64.zip` (Inhalt von `publish\`), `latest.json` mit Version, Dateiname und SHA-256 des Zips, `latest.json.sig` und `SHA256SUMS.txt`. Signiert wird mit dem Update-Schlüssel, den auch Ratio VPN nutzt (ECDSA P-256).
 - Die Konsole prüft kurz nach dem Start, falls in den Einstellungen eingeschaltet. Geladen wird erst auf Wunsch unter Einstellungen → System, und nur mit gültiger Signatur. Ohne Signatur steht dort nur „Update verfügbar“.
 - Geladene Updates liegen in `updates\<Version>\`. Der Wächter prüft den SHA-256 beim nächsten Anmelden erneut, entpackt neben den Programmordner und tauscht die Dateien. Geht dabei etwas schief, baut er alles zurück und die alte Version startet. Setup-Skripte und `Autologon64.exe` aus dem Paket übernimmt er nicht.
 - Die alte Version bleibt in `Programs\Jarvis.old`, bis die neue einmal zwei Minuten am Stück lief. Endet die neue dreimal kurz nach dem Start, holt der Wächter die alte zurück.
@@ -160,27 +160,37 @@ Längere Texte lassen sich auf dem Handy tippen. In den Einstellungen einschalte
 
 ### Release veröffentlichen
 
-Es gibt keinen Release-Workflow; ein Release entsteht von Hand unter Windows, im Wurzelordner des Repos:
+Ein Tag `v<Version>` startet `.github/workflows/release.yml`. Der erste Job testet, baut wie `build.bat` und packt `Jarvis-win-x64.zip` mit `latest.json`. Der zweite signiert, prüft gegen, schreibt `SHA256SUMS.txt` und legt das GitHub-Release an; nur er sieht den Update-Schlüssel.
 
-1. Mit Version bauen: `build.bat 0.2.0`. Ohne Version trägt das Programm `0.1.0` aus `Directory.Build.props`, und die Konsole böte dasselbe Update immer wieder an.
-2. Paket und Manifest in PowerShell schreiben (Version wie in Schritt 1):
+Ein Branch `release/v<Version>` durchläuft den ersten Job als Probe und lädt das Paket als Artefakt `Jarvis-win-x64-probe` hoch, ohne Signatur und ohne Release. Die Probe trägt die Version `X.Y.Z-probe.<Lauf>`, damit eine Konsole, auf der sie läuft, das echte Release trotzdem als Update bekommt.
 
-   ```
-   Compress-Archive -Path publish\* -DestinationPath Jarvis-win-x64.zip
-   $sha = (Get-FileHash Jarvis-win-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-   [IO.File]::WriteAllText("$PWD\latest.json", '{ "version": "0.2.0", "zip": "Jarvis-win-x64.zip", "sha256": "' + $sha + '" }')
-   ```
+Einmalig: unter Settings → Environments die Umgebung `release` anlegen, bei „Deployment branches and tags“ nur Tags mit dem Muster `v*` zulassen und dort das Secret `UPDATE_SIGNING_KEY` anlegen, mit dem privaten Update-Schlüssel (derselbe wie bei Ratio VPN). Ohne Secret bricht das Release beim Signieren ab.
 
-   Das Paket muss aus `build.bat` stammen, denn nur das bringt die .NET-Laufzeit mit. Das CI-Artefakt `Jarvis-ci-framework-dependent` läuft nur mit installierter Laufzeit und taugt nicht als Release.
-3. Mit dem Update-Schlüssel signieren (derselbe wie bei Ratio VPN). Das Werkzeug prüft die Signatur gegen den öffentlichen Schlüssel, den Jarvis eingebaut hat:
+Für jede Version:
+
+1. Branch `release/vX.Y.Z`: Version in `Directory.Build.props` setzen und in `CHANGELOG.md` den Abschnitt `## [X.Y.Z] – Datum` schreiben. Daraus entstehen die Release Notes. Fehlen Version oder Abschnitt, bricht der Workflow ab.
+2. Probe abwarten, das Artefakt nach Wunsch am Konsolen-PC ausprobieren, Pull Request mergen.
+3. Auf `main` taggen:
 
    ```
-   $env:UPDATE_SIGNING_KEY = Read-Host 'Privater Update-Schlüssel'
-   dotnet run --project tools\Jarvis.ReleaseTool -- sign latest.json
-   Remove-Item Env:UPDATE_SIGNING_KEY
+   git checkout main
+   git pull
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin vX.Y.Z
    ```
 
-4. Auf GitHub ein Release mit dem Tag `v0.2.0` anlegen, nicht als Vorabversion markieren und `Jarvis-win-x64.zip`, `latest.json` und `latest.json.sig` anhängen.
+Ohne Workflow, unter Windows im Wurzelordner des Repos:
+
+```
+build.bat X.Y.Z
+dotnet run --project tools\Jarvis.ReleaseTool -- package publish dist X.Y.Z
+$env:UPDATE_SIGNING_KEY = Read-Host 'Privater Update-Schlüssel'
+dotnet run --project tools\Jarvis.ReleaseTool -- sign dist\latest.json
+Remove-Item Env:UPDATE_SIGNING_KEY
+dotnet run --project tools\Jarvis.ReleaseTool -- verify dist X.Y.Z
+```
+
+Danach auf GitHub ein Release mit dem Tag `vX.Y.Z` anlegen, nicht als Vorabversion, und die Dateien aus `dist\` anhängen.
 
 ## Wächter
 
@@ -253,7 +263,7 @@ src/Jarvis.App/              WPF-Oberfläche und Windows-Anbindung
 src/Jarvis.Watchdog/         Wächter und Shell, ohne Fenster
 tests/Jarvis.Tests/          xUnit, Beispieldateien unter Samples/
 tools/Jarvis.Preview/        rendert die Bildschirme mit Demo-Daten als PNG
-tools/Jarvis.ReleaseTool/    signiert latest.json für ein Release
+tools/Jarvis.ReleaseTool/    schreibt, signiert und prüft latest.json
 setup/                       setup-jarvis.ps1, undo-jarvis.ps1
 ```
 

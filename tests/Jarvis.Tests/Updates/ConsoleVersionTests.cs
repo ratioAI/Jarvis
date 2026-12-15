@@ -10,6 +10,7 @@ public class ConsoleVersionTests
     [InlineData("1.0.0-beta.2", "1.0.0-beta.10")]
     [InlineData("1.0.0-alpha", "1.0.0-beta")]
     [InlineData("1.0.0-beta", "1.0.0")]
+    [InlineData("0.1.0-probe.7", "0.1.0")]
     public void Version_OrdersLikeSemVer(string lower, string higher)
     {
         Assert.True(ConsoleVersion.Parse(lower) < ConsoleVersion.Parse(higher));
