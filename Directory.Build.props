@@ -1,0 +1,13 @@
+<Project>
+  <!-- Gemeinsame Einstellungen aller Projekte von Jarvis. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <Version>0.1.0</Version>
+    <Company>ratioAI</Company>
+    <Product>Jarvis</Product>
+    <Copyright>Alexander Fink</Copyright>
+  </PropertyGroup>
+</Project>

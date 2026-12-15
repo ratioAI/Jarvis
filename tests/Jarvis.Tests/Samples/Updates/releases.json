@@ -1,0 +1,63 @@
+[
+  {
+    "html_url": "https://github.com/ratioAI/Jarvis/releases/tag/wake",
+    "tag_name": "wake",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      { "name": "RatioWake.apk", "browser_download_url": "https://github.com/ratioAI/Jarvis/releases/download/wake/RatioWake.apk" },
+      { "name": "latest.json", "browser_download_url": "https://github.com/ratioAI/Jarvis/releases/download/wake/latest.json" }
+    ]
+  },
+  {
+    "html_url": "https://github.com/ratioAI/Jarvis/releases/tag/v0.3.0-beta.1",
+    "tag_name": "v0.3.0-beta.1",
+    "draft": false,
+    "prerelease": false,
+    "assets": []
+  },
+  {
+    "html_url": "https://github.com/ratioAI/Jarvis/releases/tag/v0.2.1",
+    "tag_name": "v0.2.1",
+    "draft": true,
+    "prerelease": false,
+    "assets": []
+  },
+  {
+    "html_url": "https://github.com/ratioAI/Jarvis/releases/tag/v0.1.0",
+    "tag_name": "v0.1.0",
+    "draft": false,
+    "prerelease": false,
+    "assets": []
+  },
+  {
+    "html_url": "https://github.com/ratioAI/Jarvis/releases/tag/v0.2.0",
+    "tag_name": "v0.2.0",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      { "name": "Jarvis-win-x64.zip", "browser_download_url": "https://github.com/ratioAI/Jarvis/releases/download/v0.2.0/Jarvis-win-x64.zip" },
+      { "name": "latest.json", "browser_download_url": "https://github.com/ratioAI/Jarvis/releases/download/v0.2.0/latest.json" },
+      { "name": "latest.json.sig", "browser_download_url": "https://github.com/ratioAI/Jarvis/releases/download/v0.2.0/latest.json.sig" }
+    ]
+  },
+  {
+    "html_url": "https://github.com/ratioAI/Jarvis/releases/tag/v9.0.0",
+    "tag_name": "v9.0.0",
+    "draft": false,
+    "prerelease": true,
+    "assets": []
+  },
+  {
+    "tag_name": "vnext",
+    "draft": false,
+    "prerelease": false
+  },
+  {
+    "html_url": "https://github.com/ratioAI/Jarvis/releases/tag/test",
+    "tag_name": "test",
+    "draft": false,
+    "prerelease": false,
+    "assets": []
+  }
+]

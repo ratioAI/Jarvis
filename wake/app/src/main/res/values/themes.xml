@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="wake_background">#FF101418</color>
-
-    <style name="Theme.Wake" parent="android:Theme.DeviceDefault.NoActionBar" />
-
-    <!-- Unsichtbares Fenster, das nur kurz den Assistenten auslöst. -->
-    <style name="Theme.Wake.Trigger" parent="android:Theme.Translucent.NoTitleBar" />
-</resources>
