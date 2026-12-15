@@ -1,5 +1,5 @@
 <Project>
-  <!-- Gilt nur für Ratio Console (Ordner console/), nicht für Ratio VPN. -->
+  <!-- Gemeinsame Einstellungen aller Projekte von Jarvis. -->
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -7,7 +7,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <Version>0.1.0</Version>
     <Company>ratioAI</Company>
-    <Product>Ratio Console</Product>
+    <Product>Jarvis</Product>
     <Copyright>Alexander Fink</Copyright>
   </PropertyGroup>
 </Project>

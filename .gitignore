@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+publish/
+vorschau/
+*.zip
+update-signing-key.private.txt

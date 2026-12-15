@@ -14,21 +14,21 @@ set "VERSION_ARG=-p:Version=%~1"
 :build
 if exist publish rmdir /s /q publish
 
-echo Baue Ratio Console ...
-dotnet publish src\RatioConsole.App\RatioConsole.App.csproj -c Release -r win-x64 --self-contained true -p:SatelliteResourceLanguages=de %VERSION_ARG% -o publish
+echo Baue Jarvis ...
+dotnet publish src\Jarvis.App\Jarvis.App.csproj -c Release -r win-x64 --self-contained true -p:SatelliteResourceLanguages=de %VERSION_ARG% -o publish
 if errorlevel 1 goto failed
 
 echo.
 echo Baue den Waechter ...
-dotnet publish src\RatioConsole.Watchdog\RatioConsole.Watchdog.csproj -c Release -r win-x64 --self-contained true -p:SatelliteResourceLanguages=de %VERSION_ARG% -o publish
+dotnet publish src\Jarvis.Watchdog\Jarvis.Watchdog.csproj -c Release -r win-x64 --self-contained true -p:SatelliteResourceLanguages=de %VERSION_ARG% -o publish
 if errorlevel 1 goto failed
 
 copy /y setup\*.ps1 publish\ >nul
 if errorlevel 1 goto failed
 
 echo.
-echo Fertig: publish\RatioConsole.exe und publish\RatioConsole.Watchdog.exe
-echo Einrichten: publish\setup-console.ps1 als Administrator ausfuehren (siehe README.md).
+echo Fertig: publish\Jarvis.exe und publish\Jarvis.Watchdog.exe
+echo Einrichten: publish\setup-jarvis.ps1 als Administrator ausfuehren (siehe README.md).
 explorer publish
 pause
 exit /b 0

@@ -1,6 +1,6 @@
-# Pipe-Protokoll zwischen Ratio Console und Ratio VPN
+# Pipe-Protokoll zwischen Jarvis und Ratio VPN
 
-Ratio Console steuert Ratio VPN über die Named Pipe `\\.\pipe\ratiovpn-control`. Jede Nachricht ist ein JSON-Objekt
+Jarvis steuert Ratio VPN über die Named Pipe `\\.\pipe\ratiovpn-control`. Jede Nachricht ist ein JSON-Objekt
 in einer eigenen Zeile, kodiert als UTF-8 und mit `\n` abgeschlossen. Eine Zeile darf höchstens 64 KiB lang sein.
 
 ## Anfragen und Antworten
@@ -39,7 +39,7 @@ können in anderer Reihenfolge ankommen, als die Anfragen gestellt wurden.
 | `bad-request` | Zeile kein JSON-Objekt, `id` fehlt, falscher Typ oder ungültiger Wert |
 | `unknown-op` | unbekannte Operation |
 | `too-long` | Zeile länger als 64 KiB (ohne `id`) |
-| `disabled` | „Ratio Console erlauben“ ist aus; nur `hello` funktioniert |
+| `disabled` | „Jarvis erlauben“ ist aus; nur `hello` funktioniert |
 | `no-server` | das Land hat keine Verbindung in Ratio VPN |
 | `failed` | unerwarteter Fehler in Ratio VPN (steht in dessen Protokoll) |
 
@@ -71,7 +71,7 @@ Nach `subscribe` schickt Ratio VPN Ereignisse ohne `id`. Felder ohne Wert fehlen
 ## Rechte und Freigabe
 
 - Pipe-Rechte: SYSTEM und Administratoren Vollzugriff, interaktive Benutzer Lesen und Schreiben, Netzwerk verweigert.
-- Pipe und Proxy sind in Ratio VPN aus, bis dort „Ratio Console erlauben“ eingeschaltet ist.
+- Pipe und Proxy sind in Ratio VPN aus, bis dort „Jarvis erlauben“ eingeschaltet ist.
   `RatioVPN.exe --hintergrund-einrichten` schaltet es ein.
 - Erlaubt sind nur die Operationen oben. Verbindungen importieren, löschen oder Regeln ändern geht über die Pipe nicht.
 - Solange die Freigabe an ist, kann jedes Programm auf dem PC den Proxy nutzen. Auf dem Konsolen-PC ist das gewollt.

@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  core-tests:
+    name: Kern und Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build Jarvis.sln -c Release
+      - run: dotnet test tests/Jarvis.Tests -c Release --no-build
+
+  app:
+    name: Bauen und Vorschau (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build Jarvis.sln -c Release
+      - run: dotnet test tests/Jarvis.Tests -c Release --no-build
+      - name: Setup-Skripte prüfen (Parser von Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $failed = $false
+          foreach ($script in Get-ChildItem setup -Filter *.ps1) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            foreach ($e in $errors) {
+              Write-Host "$($script.Name):$($e.Extent.StartLineNumber): $($e.Message)"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+      - name: Jarvis veröffentlichen (win-x64, ohne .NET-Laufzeit)
+        run: dotnet publish src/Jarvis.App/Jarvis.App.csproj -c Release -r win-x64 --self-contained false -o publish
+      - name: Wächter und Setup-Skripte dazulegen
+        run: |
+          dotnet publish src/Jarvis.Watchdog/Jarvis.Watchdog.csproj -c Release -r win-x64 --self-contained false -o publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item setup/*.ps1 publish/
+      # Nicht wie das Release-Paket benannt: Ohne Laufzeit startet es nur, wo .NET installiert ist.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-ci-framework-dependent
+          path: publish/
+      - name: Vorschaubilder rendern
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem tools/Jarvis.Preview/bin/Release -Recurse -Filter Jarvis.Preview.exe | Select-Object -First 1
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "vorschau" -Wait -PassThru
+          Get-ChildItem vorschau
+          Get-ChildItem vorschau -Filter *.txt | ForEach-Object { Write-Output "== $($_.Name)"; Get-Content $_.FullName }
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vorschau
+          path: vorschau/
