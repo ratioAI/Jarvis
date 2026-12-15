@@ -1,0 +1,171 @@
+name: Release
+
+# Ein Tag v<Version> baut, signiert und veröffentlicht ein Release. Ein Branch release/v<Version> baut dasselbe als
+# Probe, ohne Signatur und ohne Veröffentlichung. Voraussetzungen: README, Abschnitt „Release veröffentlichen“.
+on:
+  push:
+    tags: ["v*"]
+    branches: ["release/v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Bauen und packen
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      IS_TAG: ${{ github.ref_type == 'tag' }}
+      REF_NAME: ${{ github.ref_name }}
+      RUN_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version und Changelog prüfen
+        shell: pwsh
+        run: |
+          # Nur fertige Versionen: Jarvis bietet keine Vorabversionen an.
+          $name = $env:REF_NAME -replace '^release/', ''
+          if ($name -cnotmatch '^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$') {
+            Write-Error ('{0} ist keine Version wie v0.2.0.' -f $env:REF_NAME); exit 1
+          }
+          $version = $Matches[1]
+          $declared = (Select-Xml -Path Directory.Build.props -XPath '//Version').Node.InnerText
+          if ($declared -ne $version) { Write-Error "Directory.Build.props nennt $declared, das Release ist $version."; exit 1 }
+
+          $lines = @(Get-Content CHANGELOG.md -Encoding utf8)
+          $start = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i].StartsWith("## [$version]")) { $start = $i; break } }
+          if ($start -lt 0) { Write-Error "CHANGELOG.md hat keinen Abschnitt ## [$version]."; exit 1 }
+          $section = for ($i = $start + 1; $i -lt $lines.Count -and -not $lines[$i].StartsWith('## ['); $i++) { $lines[$i] }
+          $notes = (@($section) -join "`n").Trim()
+          if (-not $notes) { Write-Error "Der Abschnitt ## [$version] in CHANGELOG.md ist leer."; exit 1 }
+          New-Item -ItemType Directory -Path notes | Out-Null
+          Set-Content -Path notes/changes.md -Value $notes -Encoding utf8
+
+          # Die Probe trägt eine Vorab-Kennung: Eine Konsole, auf der sie läuft, bekommt das echte Release als Update.
+          $build = if ($env:IS_TAG -eq 'true') { $version } else { "$version-probe.$env:RUN_NUMBER" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "BUILD_VERSION=$build" >> $env:GITHUB_ENV
+
+      - name: Tests
+        shell: pwsh
+        run: |
+          dotnet build Jarvis.sln -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/Jarvis.Tests -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Dieselben Schritte wie build.bat: eigenständig, damit Jarvis ohne installiertes .NET läuft.
+      - name: Jarvis und Wächter veröffentlichen
+        shell: pwsh
+        run: |
+          foreach ($project in 'src/Jarvis.App/Jarvis.App.csproj', 'src/Jarvis.Watchdog/Jarvis.Watchdog.csproj') {
+            dotnet publish $project -c Release -r win-x64 --self-contained true -p:SatelliteResourceLanguages=de "-p:Version=$env:BUILD_VERSION" -o publish
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Copy-Item setup/*.ps1 publish/
+          foreach ($exe in 'Jarvis.exe', 'Jarvis.Watchdog.exe') {
+            $product = (Get-Item "publish/$exe").VersionInfo.ProductVersion
+            if (-not $product.StartsWith($env:BUILD_VERSION)) { Write-Error "$exe trägt $product statt $env:BUILD_VERSION."; exit 1 }
+          }
+
+      - name: Paket und latest.json schreiben
+        shell: pwsh
+        run: |
+          dotnet run --project tools/Jarvis.ReleaseTool -c Release -- package publish dist $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Zum Ausprobieren am Konsolen-PC vor dem Tag; ohne Signatur, damit es nie als Update durchgeht.
+      - name: Probe-Paket hochladen
+        if: env.IS_TAG != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-win-x64-probe
+          path: dist/Jarvis-win-x64.zip
+          retention-days: 7
+
+      - name: Paket für die Veröffentlichung übergeben
+        if: env.IS_TAG == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            dist/
+            notes/
+          retention-days: 1
+
+  # Eigener Job: Den Update-Schlüssel sieht nur Code aus diesem Repo, kein NuGet-Paket aus dem App-Build.
+  publish:
+    name: Signieren und veröffentlichen
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    env:
+      REF_NAME: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+
+      - name: latest.json signieren und gegenprüfen
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if (-not $env:UPDATE_SIGNING_KEY) { Write-Error 'Das Secret UPDATE_SIGNING_KEY fehlt in der Umgebung release (siehe README).'; exit 1 }
+          $version = $env:REF_NAME.Substring(1)
+          dotnet run --project tools/Jarvis.ReleaseTool -c Release -- sign dist/latest.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tools/Jarvis.ReleaseTool -c Release -- verify dist $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Prüfsummen schreiben
+        shell: pwsh
+        run: |
+          # Erst alle Prüfsummen, dann schreiben: sonst stünde die halb geschriebene Datei selbst in der Liste.
+          $sums = Get-ChildItem dist -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+          }
+          $sums | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: GitHub Release anlegen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $changes = Get-Content notes/changes.md -Raw -Encoding utf8
+          @"
+          $changes
+
+          ### Installieren
+
+          ``Jarvis-win-x64.zip`` entpacken und ``setup-jarvis.ps1`` als Administrator ausführen, Schritte in der [README](https://github.com/${{ github.repository }}/blob/$env:REF_NAME/README.md#einrichten). Eine eingerichtete Konsole holt das Update selbst (Einstellungen → System).
+
+          Die Programme sind nicht code-signiert. Den SHA-256 des Pakets nennt ``SHA256SUMS.txt``.
+          "@ | Out-File -Encoding utf8 notes/release.md
+          gh release create $env:REF_NAME (Get-ChildItem dist -File | ForEach-Object FullName) --title "Jarvis $env:VERSION" --notes-file notes/release.md --verify-tag
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

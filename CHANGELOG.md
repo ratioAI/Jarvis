@@ -1,0 +1,20 @@
+# Changelog
+
+Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
+
+## [0.1.0] – 2026-12-15
+
+Erste Version.
+
+### Neu
+
+- Vollbild-Startbildschirm statt Windows-Desktop im Konto „Konsole“, bedient mit Switch-Pro-Controller und Joy-Cons.
+- Spiele aus Steam, Epic, GOG, EA app, Ubisoft Connect, Battle.net, Riot, Xbox/Microsoft Store und den Minecraft-Launchern, dazu eigene Einträge. Spielzeit, Favoriten, Party-Reihe und Filter nach Quelle.
+- Nach dem Spiel kommt Jarvis von selbst zurück.
+- Browser nur über Ratio VPN. Bricht die Verbindung ab, sperrt er in unter 2 Sekunden.
+- Bildschirmtastatur mit Umlauten; längere Texte auch vom Handy im Heimnetz.
+- Streaming-Kacheln für Netflix, Disney+, Prime Video, Joyn, ARD, ZDF, YouTube und Spotify. YouTube läuft immer über VPN, die anderen wahlweise.
+- Home-Taste öffnet über jedem Spiel das Overlay: Lautstärke, Musik, Tastatur, Screenshot und Clip, Spiel beenden, Ein/Aus.
+- Einstellungen für Ton mit Lippensynchron-Verzögerung, Bild, Controller mit Bluetooth-Kopplung, WLAN, VPN, Bibliothek und System.
+- Wächter: startet Jarvis nach einem Absturz neu und spielt signierte Updates mit Rückfallversion ein.
+- `setup-jarvis.ps1` richtet das Konto ein, `undo-jarvis.ps1` stellt den normalen Desktop wieder her.
