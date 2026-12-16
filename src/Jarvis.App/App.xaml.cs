@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -20,6 +22,7 @@ public partial class App : Application
 {
     private const string InstanceMutexName = @"Local\Jarvis.Instance";
     private const string ShowEventName = @"Local\Jarvis.Show";
+    private const string LogFileName = "konsole.log";
 
     private Mutex? _instance;
     private EventWaitHandle? _showEvent;
@@ -28,6 +31,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Contains(LibraryCheckReport.Argument))
+        {
+            RunLibraryCheck();
+            return;
+        }
+
         _instance = new Mutex(true, InstanceMutexName, out bool first);
         if (!first)
         {
@@ -40,7 +49,7 @@ public partial class App : Application
         bool windowed = e.Args.Contains("--fenster");
         var paths = AppPaths.ForCurrentUser();
         paths.EnsureCreated();
-        var log = new FileLog(Path.Combine(paths.LogsDirectory, "konsole.log"));
+        var log = new FileLog(Path.Combine(paths.LogsDirectory, LogFileName));
         DispatcherUnhandledException += (_, args) => log.Write($"Absturz: {args.Exception}");
         AppDomain.CurrentDomain.UnhandledException += (_, args) => log.Write($"Absturz: {args.ExceptionObject}");
 
@@ -58,6 +67,30 @@ public partial class App : Application
         _controller.Start();
         WatchForSecondInstance(window);
         log.Write("Konsole gestartet");
+    }
+
+    /// <summary>
+    /// Schreibt die Bibliotheksprüfung und öffnet sie, ohne Fenster und vor der Einzelinstanz-Sperre: Sie liest nur
+    /// und darf deshalb neben einer laufenden Konsole starten.
+    /// </summary>
+    private void RunLibraryCheck()
+    {
+        var paths = AppPaths.ForCurrentUser();
+        paths.EnsureCreated();
+        var log = new FileLog(Path.Combine(paths.LogsDirectory, LogFileName));
+        var settings = new JsonFileStore<ConsoleSettings>(paths.SettingsFile).Load();
+        try
+        {
+            var report = LibraryCheckReport.Write(paths, settings.Library, log);
+            log.Write($"Bibliotheksprüfung geschrieben: {report}");
+            Process.Start(new ProcessStartInfo(report) { UseShellExecute = true });
+            Shutdown();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            log.Write($"Bibliotheksprüfung fehlgeschlagen: {ex.Message}");
+            Shutdown(1);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -78,27 +78,29 @@ public static class LibraryModule
         library.Start();
     }
 
+    /// <summary>Alle Quellen der Bibliothek; die Bibliotheksprüfung nimmt dieselbe Liste, damit sie nicht abweicht.</summary>
+    internal static ILibraryScanner[] CreateScanners(IFileSystemReader files, IRegistryReader registry, IPackageSource packages,
+        SystemFolders folders, LibrarySettings settings) =>
+    [
+        new SteamScanner(files, registry),
+        new EpicScanner(files, folders),
+        new GogScanner(files, registry),
+        new EaAppScanner(files, registry),
+        new UbisoftScanner(files, registry),
+        new BattleNetScanner(files, registry),
+        new RiotScanner(files, folders),
+        new XboxScanner(files, packages),
+        new MinecraftScanner(files, packages, folders, settings),
+        new ExtrasScanner(files, folders, settings),
+        new ManualScanner(files, registry, folders, settings),
+    ];
+
     private static LibraryService CreateLibrary(ConsoleContext context)
     {
         var files = new FileSystemReader();
         var registry = new RegistryReader();
-        var folders = SystemFolderLocator.Current();
-        var packages = new PackageSource(context.Log);
         var settings = context.Settings.Library;
-        ILibraryScanner[] scanners =
-        [
-            new SteamScanner(files, registry),
-            new EpicScanner(files, folders),
-            new GogScanner(files, registry),
-            new EaAppScanner(files, registry),
-            new UbisoftScanner(files, registry),
-            new BattleNetScanner(files, registry),
-            new RiotScanner(files, folders),
-            new XboxScanner(files, packages),
-            new MinecraftScanner(files, packages, folders, settings),
-            new ExtrasScanner(files, folders, settings),
-            new ManualScanner(files, registry, folders, settings),
-        ];
+        var scanners = CreateScanners(files, registry, new PackageSource(context.Log), SystemFolderLocator.Current(), settings);
 
         var state = new LibraryStateStore(context.Paths.LibraryFile);
         if (state.LoadProblem is { } problem) context.Log.Write(problem);
