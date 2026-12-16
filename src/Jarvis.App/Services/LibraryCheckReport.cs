@@ -15,7 +15,7 @@ internal static class LibraryCheckReport
     public const string Argument = "--bibliothek-pruefen";
     private const string FileName = "bibliothek-pruefung.txt";
 
-    /// <param name="settingsProblem">Grund, warum settings.json nicht gelesen wurde; dann fehlen eigene Einträge im Bericht.</param>
+    /// <param name="settingsProblem">Grund, warum settings.json nicht gelesen wurde; der Bericht läuft dann mit Standardwerten.</param>
     /// <returns>Pfad der geschriebenen Datei.</returns>
     public static string Write(AppPaths paths, LibrarySettings settings, string? settingsProblem, FileLog log)
     {
@@ -38,7 +38,10 @@ internal static class LibraryCheckReport
             $"Geprüft am {DateTime.Now:yyyy-MM-dd HH:mm}",
         };
         if (settingsProblem is not null)
-            header.Add($"Einstellungen nicht gelesen ({settingsProblem}): eigene Einträge und abgeschaltete Quellen fehlen.");
+        {
+            header.Add(settingsProblem);
+            header.Add("Ohne Einstellungen fehlen eigene Einträge und der Pfad zum Ratio Launcher, abgeschaltete Quellen sind nicht markiert.");
+        }
         var path = Path.Combine(paths.LogsDirectory, FileName);
         File.WriteAllText(path, LibraryCheck.Format(checks, header));
         return path;

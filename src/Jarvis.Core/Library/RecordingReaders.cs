@@ -93,8 +93,9 @@ public sealed class RecordingRegistryReader(IRegistryReader inner, ProbeRecorder
     private const int MaxValueLength = 120;
 
     /// <summary>
-    /// Unter „Installierte Apps“ liest ein Scanner vier Werte jeder App, auch fremder. Davon steht nur die Anzahl im
-    /// Bericht; was zu einem Launcher passt, zeigen danach seine Ordner- und Dateiabfragen.
+    /// Unter „Installierte Apps“ lesen EA app und Battle.net vier Werte jeder App, auch fremder; davon steht nur die
+    /// Anzahl im Bericht. Ein passender Eintrag zeigt sich an den folgenden Ordnerabfragen, einer ohne Namen oder Ordner
+    /// bleibt unsichtbar, ebenso die Titelsuche von Ubisoft.
     /// </summary>
     private static readonly string[] QuietKeyPrefixes =
     [

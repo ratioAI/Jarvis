@@ -20,7 +20,7 @@ public sealed class PackageSource : IPackageSource
 
     private readonly Action<string> _reportProblem;
 
-    /// <param name="reportProblem">Bekommt übersprungene Pakete; die Bibliotheksprüfung schreibt sie zusätzlich in ihren Bericht.</param>
+    /// <param name="reportProblem">Bekommt Lesefehler bei Store-Paketen; die Bibliotheksprüfung schreibt sie zusätzlich in ihren Bericht.</param>
     public PackageSource(Action<string> reportProblem) => _reportProblem = reportProblem;
 
     public IReadOnlyList<InstalledPackage> GetPackages()
@@ -43,13 +43,16 @@ public sealed class PackageSource : IPackageSource
 
     private InstalledPackage? Read(Package package)
     {
+        // Der Name steht vor dem Ordner fest, damit die Meldung sagt, welches Paket fehlt; auch er kann scheitern.
+        string? familyName = null;
         try
         {
-            return new InstalledPackage(package.Id.FamilyName, package.InstalledLocation.Path);
+            familyName = package.Id.FamilyName;
+            return new InstalledPackage(familyName, package.InstalledLocation.Path);
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or IOException)
         {
-            _reportProblem($"Store-Paket übersprungen: {ex.Message}");
+            _reportProblem($"Store-Paket {familyName ?? "ohne Namen"} übersprungen: {ex.Message}");
             return null;
         }
     }
