@@ -18,9 +18,10 @@ public sealed class PackageSource : IPackageSource
     /// <summary>Leere SID heißt für PackageManager: das angemeldete Konto, ohne Adminrechte.</summary>
     private const string CurrentUser = "";
 
-    private readonly FileLog _log;
+    private readonly Action<string> _reportProblem;
 
-    public PackageSource(FileLog log) => _log = log;
+    /// <param name="reportProblem">Bekommt Lesefehler bei Store-Paketen; die Bibliotheksprüfung schreibt sie zusätzlich in ihren Bericht.</param>
+    public PackageSource(Action<string> reportProblem) => _reportProblem = reportProblem;
 
     public IReadOnlyList<InstalledPackage> GetPackages()
     {
@@ -35,20 +36,23 @@ public sealed class PackageSource : IPackageSource
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
         {
-            _log.Write($"Store-Pakete nur teilweise gelesen ({packages.Count}): {ex.Message}");
+            _reportProblem($"Store-Pakete nur teilweise gelesen ({packages.Count}): {ex.Message}");
         }
         return packages;
     }
 
     private InstalledPackage? Read(Package package)
     {
+        // Der Name steht vor dem Ordner fest, damit die Meldung sagt, welches Paket fehlt; auch er kann scheitern.
+        string? familyName = null;
         try
         {
-            return new InstalledPackage(package.Id.FamilyName, package.InstalledLocation.Path);
+            familyName = package.Id.FamilyName;
+            return new InstalledPackage(familyName, package.InstalledLocation.Path);
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or IOException)
         {
-            _log.Write($"Store-Paket übersprungen: {ex.Message}");
+            _reportProblem($"Store-Paket {familyName ?? "ohne Namen"} übersprungen: {ex.Message}");
             return null;
         }
     }

@@ -116,6 +116,8 @@ Jede Quelle lässt sich in den Einstellungen abschalten. Die Konsole liest nur, 
 | Moonlight | `Moonlight.exe`, falls installiert | Programmdatei |
 | Manuell | `.exe` oder `.lnk` über die Dateiauswahl | Programmdatei |
 
+**Bibliothek prüfen:** Im Konto „Konsole“ (Desktop-Modus, Win+R) `%LocalAppData%\Programs\Jarvis\Jarvis.exe --bibliothek-pruefen` ausführen, nicht als Administrator: Einstellungen, Store-Pakete, AppData-Pfade und der Steam-Pfad gelten pro Konto. Jarvis schreibt dann `%LocalAppData%\Jarvis\logs\bibliothek-pruefung.txt` und öffnet die Datei. Sie zeigt je Quelle, welche Ordner, Dateien und Registry-Werte gelesen wurden (✓ vorhanden, ✗ fehlt oder kein Zugriff, ! Lesefehler), welche Spiele dabei herauskamen und was übersprungen wurde; abgeschaltete Quellen werden mitgeprüft. Von „Installierte Apps“ steht nur die Anzahl der Einträge drin. Die Konsole selbst startet dabei nicht und darf nebenher laufen.
+
 Cover: eigenes Cover, sonst der Bild-Cache von Steam, sonst SteamGridDB (nur mit eigenem Schlüssel), sonst ein erzeugtes Cover. Die Pfade stammen aus öffentlichen Beschreibungen der Launcher; vor dem ersten Einsatz prüfen, ob alle Spiele auftauchen.
 
 Nach dem Start sucht die Konsole Prozesse im Installationsordner des Spiels. Launcher bekommen 60 Sekunden Zeit, das Spiel zu starten. Läuft 5 Sekunden lang kein Prozess mehr, endet die Sitzung, die Spielzeit wird gespeichert und die Konsole kommt nach vorn.

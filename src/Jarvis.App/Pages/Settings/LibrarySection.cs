@@ -37,7 +37,7 @@ public sealed class LibrarySection : SettingsSection
         var library = Context.Settings.Library;
         foreach (var source in Enum.GetValues<GameSource>())
         {
-            yield return SettingRow.Toggle($"source:{source}", SourceLabel(source), () => library.IsEnabled(source), on => SetSource(source, on));
+            yield return SettingRow.Toggle($"source:{source}", GameMeta.SourceLabel(source), () => library.IsEnabled(source), on => SetSource(source, on));
         }
         yield return SettingRow.Action("rescan", "Neu scannen", _isScanning ? "Läuft …" : null, "Scannen", () => _ = RescanAsync(announce: true));
         if (Context.ShowAddGame is { } showAddGame) yield return SettingRow.Action("add", "Spiel hinzufügen", null, "Öffnen", showAddGame);
@@ -48,13 +48,6 @@ public sealed class LibrarySection : SettingsSection
         yield return PathRow("media", "Medienordner", library.MediaFolder, isExecutable: false,
             path => library.MediaFolder = path, prompt).WithInfo(MediaFolderInfo);
     }
-
-    private static string SourceLabel(GameSource source) => source switch
-    {
-        GameSource.Extra => "Weitere Programme",
-        GameSource.Manual => "Eigene Einträge",
-        _ => GameMeta.SourceName(source),
-    };
 
     private SettingRow SteamGridDbRow(Action<TextPromptRequest> prompt)
     {

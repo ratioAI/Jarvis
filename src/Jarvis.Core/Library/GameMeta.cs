@@ -18,6 +18,14 @@ public static class GameMeta
         _ => "Eigener Eintrag",
     };
 
+    /// <summary>Name einer Quelle als Gruppe, etwa als Schalter in den Einstellungen; Einzelspiele nutzen <see cref="SourceName"/>.</summary>
+    public static string SourceLabel(GameSource source) => source switch
+    {
+        GameSource.Extra => "Weitere Programme",
+        GameSource.Manual => "Eigene Einträge",
+        _ => SourceName(source),
+    };
+
     public static string Describe(GameSource source, GameUserData data, DateTimeOffset now)
     {
         var parts = new List<string> { SourceName(source) };
