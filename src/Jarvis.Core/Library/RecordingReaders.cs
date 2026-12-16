@@ -92,9 +92,20 @@ public sealed class RecordingRegistryReader(IRegistryReader inner, ProbeRecorder
     /// <summary>Lange Werte wie Deinstallationsbefehle kürzen, der Anfang reicht zum Prüfen.</summary>
     private const int MaxValueLength = 120;
 
+    /// <summary>
+    /// Unter „Installierte Apps“ liest ein Scanner vier Werte jeder App, auch fremder. Davon steht nur die Anzahl im
+    /// Bericht; was zu einem Launcher passt, zeigen danach seine Ordner- und Dateiabfragen.
+    /// </summary>
+    private static readonly string[] QuietKeyPrefixes =
+    [
+        @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\",
+        @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\",
+    ];
+
     public string? GetString(RegistryRoot root, string keyPath, string valueName)
     {
         var value = inner.GetString(root, keyPath, valueName);
+        if (QuietKeyPrefixes.Any(prefix => keyPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) return value;
         var text = $"{Name(root)}\\{keyPath} → {valueName}";
         if (value is null) recorder.Record(ProbeOutcome.Missing, text);
         else recorder.Record(ProbeOutcome.Found, $"{text} = {Shorten(value)}");

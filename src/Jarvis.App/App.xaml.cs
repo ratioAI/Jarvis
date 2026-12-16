@@ -78,10 +78,12 @@ public partial class App : Application
         var paths = AppPaths.ForCurrentUser();
         paths.EnsureCreated();
         var log = new FileLog(Path.Combine(paths.LogsDirectory, LogFileName));
-        var settings = new JsonFileStore<ConsoleSettings>(paths.SettingsFile).Load();
+        var store = new JsonFileStore<ConsoleSettings>(paths.SettingsFile);
+        var settings = store.Load();
+        if (store.LastProblem is { } problem) log.Write(problem);
         try
         {
-            var report = LibraryCheckReport.Write(paths, settings.Library, log);
+            var report = LibraryCheckReport.Write(paths, settings.Library, store.LastProblem, log);
             log.Write($"Bibliotheksprüfung geschrieben: {report}");
             Process.Start(new ProcessStartInfo(report) { UseShellExecute = true });
             Shutdown();

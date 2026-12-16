@@ -156,31 +156,50 @@ public class LibraryCheckTests
             new SourceCheck(GameSource.Extra, true, [], [], [], "IOException: gesperrt"),
         };
 
-        var text = LibraryCheck.Format(checks, ["Jarvis 0.1.0 · Konto Konsole"]);
+        var lines = LibraryCheck.Format(checks, ["Jarvis 0.1.0 · Konto Konsole"]).Split(Environment.NewLine);
 
-        Assert.Contains("Jarvis 0.1.0 · Konto Konsole", text);
-        Assert.Contains("Gefunden: 1 Spiele", text);
-        Assert.Contains("Steam: 1 Spiel", text);
-        Assert.Contains("  ✓ Ordner C:\\Steam", text);
-        Assert.Contains("  • Dota 2 · test://Dota 2", text);
-        Assert.Contains("Epic (in den Einstellungen aus): 0 Spiele", text);
-        Assert.Contains("  ✗ Ordner C:\\Epic", text);
-        Assert.Contains("  ! kaputt", text);
-        Assert.Contains("Feste Programme: 0 Spiele", text);
-        Assert.Contains("  ! Quelle abgebrochen: IOException: gesperrt", text);
+        Assert.Contains("Jarvis 0.1.0 · Konto Konsole", lines);
+        Assert.Contains(lines, line => line.StartsWith("Gefunden: 1 Spiel,"));
+        Assert.Contains("Steam: 1 Spiel", lines);
+        Assert.Contains("  ✓ Ordner C:\\Steam", lines);
+        Assert.Contains("  • Dota 2 · test://Dota 2", lines);
+        Assert.Contains("Epic (in den Einstellungen aus): 0 Spiele", lines);
+        Assert.Contains("  ✗ Ordner C:\\Epic", lines);
+        Assert.Contains("  ! kaputt", lines);
+        Assert.Contains("Weitere Programme: 0 Spiele", lines);
+        Assert.Contains("  ! Quelle abgebrochen: IOException: gesperrt", lines);
     }
 
     [Fact]
-    public void Format_CutsLongProbeListsAndSaysHowManyAreLeft()
+    public void Format_CutsOnlyMissingProbesAndKeepsWhatWasFound()
     {
-        var probes = Enumerable.Range(0, LibraryCheck.MaxProbesPerSource + 5)
-            .Select(i => new Probe(ProbeOutcome.Missing, $"Schlüssel {i}"))
+        var probes = Enumerable.Range(0, LibraryCheck.MaxMissingProbesPerSource + 5)
+            .Select(i => new Probe(ProbeOutcome.Missing, $"Paket {i}"))
+            .Append(new Probe(ProbeOutcome.Found, "Datei D:\\XboxGames\\Spiel\\MicrosoftGame.config"))
+            .Append(new Probe(ProbeOutcome.Failed, "Store-Paket übersprungen"))
             .ToList();
 
-        var text = LibraryCheck.Format([new SourceCheck(GameSource.EaApp, true, probes, [], [], null)], []);
+        var lines = LibraryCheck.Format([new SourceCheck(GameSource.Xbox, true, probes, [], [], null)], []).Split(Environment.NewLine);
 
-        Assert.Contains($"Schlüssel {LibraryCheck.MaxProbesPerSource - 1}", text);
-        Assert.DoesNotContain($"Schlüssel {LibraryCheck.MaxProbesPerSource}\n", text.Replace("\r\n", "\n"));
-        Assert.Contains("… und 5 weitere Abfragen", text);
+        Assert.Contains($"  ✗ Paket {LibraryCheck.MaxMissingProbesPerSource - 1}", lines);
+        Assert.DoesNotContain($"  ✗ Paket {LibraryCheck.MaxMissingProbesPerSource}", lines);
+        Assert.Contains("  ✓ Datei D:\\XboxGames\\Spiel\\MicrosoftGame.config", lines);
+        Assert.Contains("  ! Store-Paket übersprungen", lines);
+        Assert.Contains("  … und 5 weitere fehlende Abfragen", lines);
+    }
+
+    [Fact]
+    public void RegistryReader_CountsInstalledAppsWithoutListingTheirValues()
+    {
+        const string uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+        var registry = new RecordingRegistryReader(new FakeRegistry()
+            .AddKey(RegistryRoot.LocalMachine, $@"{uninstall}\Fremde App", ("Publisher", "Jemand"))
+            .AddKey(RegistryRoot.LocalMachine, $@"{uninstall}\Battle.net", ("Publisher", "Blizzard Entertainment")), _recorder);
+
+        foreach (var key in registry.GetSubKeyNames(RegistryRoot.LocalMachine, uninstall))
+            registry.GetString(RegistryRoot.LocalMachine, $@"{uninstall}\{key}", "Publisher");
+
+        var probe = Assert.Single(_recorder.Probes);
+        Assert.Equal($@"Unterschlüssel von HKLM\{uninstall}: 2", probe.Text);
     }
 }

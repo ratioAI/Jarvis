@@ -100,7 +100,7 @@ public static class LibraryModule
         var files = new FileSystemReader();
         var registry = new RegistryReader();
         var settings = context.Settings.Library;
-        var scanners = CreateScanners(files, registry, new PackageSource(context.Log), SystemFolderLocator.Current(), settings);
+        var scanners = CreateScanners(files, registry, new PackageSource(context.Log.Write), SystemFolderLocator.Current(), settings);
 
         var state = new LibraryStateStore(context.Paths.LibraryFile);
         if (state.LoadProblem is { } problem) context.Log.Write(problem);

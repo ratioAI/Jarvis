@@ -18,8 +18,11 @@ public sealed record SourceCheck(
 /// </summary>
 public static class LibraryCheck
 {
-    /// <summary>Uninstall-Schlüssel haben Hunderte Einträge; mehr Abfragen je Quelle macht den Bericht unlesbar.</summary>
-    public const int MaxProbesPerSource = 80;
+    /// <summary>
+    /// Der Xbox-Scanner fragt bei jedem Store-Paket nach einer Datei, die meist fehlt; so viele ✗-Zeilen je Quelle
+    /// reichen zum Prüfen. Gefundenes und Lesefehler stehen immer vollständig im Bericht.
+    /// </summary>
+    public const int MaxMissingProbesPerSource = 40;
 
     /// <param name="scanners">Scanner, die über <paramref name="recorder"/> mitschreibende Leser bekommen haben.</param>
     public static IReadOnlyList<SourceCheck> Run(IEnumerable<ILibraryScanner> scanners, ProbeRecorder recorder, LibrarySettings settings)
@@ -52,16 +55,14 @@ public static class LibraryCheck
         var text = new StringBuilder();
         text.AppendLine("Jarvis – Bibliotheksprüfung");
         foreach (var line in header) text.AppendLine(line);
-        text.AppendLine($"Gefunden: {checks.Sum(check => check.Games.Count)} Spiele, je Quelle vor dem Zusammenführen doppelter Einträge.");
-        text.AppendLine("✓ vorhanden · ✗ fehlt · ! Lesefehler");
+        text.AppendLine($"Gefunden: {GameCount(checks.Sum(check => check.Games.Count))}, je Quelle, mit abgeschalteten Quellen und vor dem Zusammenführen doppelter Einträge.");
+        text.AppendLine("✓ vorhanden · ✗ fehlt oder kein Zugriff · ! Lesefehler");
 
         foreach (var check in checks)
         {
             text.AppendLine();
             text.AppendLine(Heading(check));
-            foreach (var probe in check.Probes.Take(MaxProbesPerSource)) text.AppendLine($"  {Marker(probe.Outcome)} {probe.Text}");
-            if (check.Probes.Count > MaxProbesPerSource)
-                text.AppendLine($"  … und {check.Probes.Count - MaxProbesPerSource} weitere Abfragen");
+            AppendProbes(text, check.Probes);
             if (check.Failure is not null) text.AppendLine($"  ! Quelle abgebrochen: {check.Failure}");
             foreach (var problem in check.Problems) text.AppendLine($"  ! {problem}");
             foreach (var game in check.Games.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase))
@@ -70,17 +71,29 @@ public static class LibraryCheck
         return text.ToString();
     }
 
+    /// <summary>Alle Abfragen in ihrer Reihenfolge, von den fehlenden nur die ersten.</summary>
+    private static void AppendProbes(StringBuilder text, IReadOnlyList<Probe> probes)
+    {
+        int missing = 0;
+        foreach (var probe in probes)
+        {
+            if (probe.Outcome == ProbeOutcome.Missing)
+            {
+                missing++;
+                if (missing > MaxMissingProbesPerSource) continue;
+            }
+            text.AppendLine($"  {Marker(probe.Outcome)} {probe.Text}");
+        }
+        if (missing > MaxMissingProbesPerSource) text.AppendLine($"  … und {missing - MaxMissingProbesPerSource} weitere fehlende Abfragen");
+    }
+
     private static string Heading(SourceCheck check)
     {
-        var name = check.Source switch
-        {
-            GameSource.Extra => "Feste Programme",
-            GameSource.Manual => "Eigene Einträge",
-            _ => GameMeta.SourceName(check.Source),
-        };
         var state = check.IsEnabled ? "" : " (in den Einstellungen aus)";
-        return $"{name}{state}: {check.Games.Count} {(check.Games.Count == 1 ? "Spiel" : "Spiele")}";
+        return $"{GameMeta.SourceLabel(check.Source)}{state}: {GameCount(check.Games.Count)}";
     }
+
+    private static string GameCount(int count) => count == 1 ? "1 Spiel" : $"{count} Spiele";
 
     private static char Marker(ProbeOutcome outcome) => outcome switch
     {
