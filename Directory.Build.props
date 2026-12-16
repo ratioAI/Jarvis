@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Company>ratioAI</Company>
     <Product>Jarvis</Product>
     <Copyright>Alexander Fink</Copyright>
