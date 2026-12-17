@@ -32,6 +32,7 @@ public sealed class IntroTimeline
     private const double CountInGlow = 0.5;
     private const double TurnsPerSecond = 0.08;
     private const double SpinUpTurns = 0.25;
+    private const double EaseExponent = 3;
 
     private static readonly TimeSpan CoreBloomLength = TimeSpan.FromMilliseconds(400);
     private static readonly TimeSpan FlashLength = TimeSpan.FromMilliseconds(600);
@@ -52,7 +53,7 @@ public sealed class IntroTimeline
     private static readonly TimeSpan StillEnd = TimeSpan.FromMilliseconds(1500);
     private static readonly TimeSpan StillExitLength = TimeSpan.FromMilliseconds(500);
 
-    private readonly bool _reduceMotion;
+    private readonly bool _isMotionReduced;
     private readonly IReadOnlyList<TimeSpan> _beats = [];
     private readonly TimeSpan _exitStart;
     private readonly TimeSpan _exitLength;
@@ -62,7 +63,7 @@ public sealed class IntroTimeline
     /// <summary>Ohne Bewegung gibt es keinen Aufbau: alles steht ab 0 s da und blendet nach kurzer Zeit aus.</summary>
     public IntroTimeline(MusicCues? cues, bool reduceMotion)
     {
-        _reduceMotion = reduceMotion;
+        _isMotionReduced = reduceMotion;
         if (reduceMotion)
         {
             _exitStart = StillEnd - StillExitLength;
@@ -86,7 +87,7 @@ public sealed class IntroTimeline
     {
         double exit = ComputeExit(t);
         bool isFinished = t >= End;
-        if (_reduceMotion)
+        if (_isMotionReduced)
         {
             return new IntroFrame(
                 CountInLit: EvenCountInTicks, CountInTotal: EvenCountInTicks, CoreGlow: 1, Flash: 0, RingsDraw: 1,
@@ -103,15 +104,15 @@ public sealed class IntroTimeline
             CountInLit: lit,
             CountInTotal: total,
             CoreGlow: ComputeCoreGlow(build, lit, total),
-            Flash: build < Ignition ? 0 : 1 - EaseOut(ComputeProgress(build, Ignition, FlashLength)),
-            RingsDraw: EaseOut(ComputeProgress(build, Ignition, RingsDrawLength)),
+            Flash: build < Ignition ? 0 : 1 - EaseOutProgress(ComputeProgress(build, Ignition, FlashLength)),
+            RingsDraw: EaseOutProgress(ComputeProgress(build, Ignition, RingsDrawLength)),
             RingTurn: ComputeRingTurn(t),
-            GridDraw: EaseOut(ComputeProgress(build, Ignition + SystemsStart, GridDrawLength)),
+            GridDraw: EaseOutProgress(ComputeProgress(build, Ignition + SystemsStart, GridDrawLength)),
             // Schrift läuft linear ein, damit jedes Zeichen gleich lange braucht wie bei einer Schreibmaschine.
             SystemsReveal: ComputeProgress(build, Ignition + SystemsStart, SystemsEnd - SystemsStart),
             NameReveal: ComputeProgress(build, nameStart + ScanLead, NameRevealLength),
             ScanLine: ComputeProgress(build, nameStart, NameRevealLength),
-            GreetingOpacity: EaseOut(ComputeProgress(build, Ignition + GreetingStart, GreetingFadeLength)),
+            GreetingOpacity: EaseOutProgress(ComputeProgress(build, Ignition + GreetingStart, GreetingFadeLength)),
             Exit: exit,
             IsFinished: isFinished);
     }
@@ -157,7 +158,7 @@ public sealed class IntroTimeline
     private double ComputeCoreGlow(TimeSpan t, int lit, int total)
     {
         if (t < Ignition) return CountInGlow * lit / total;
-        return CountInGlow + (1 - CountInGlow) * EaseOut(ComputeProgress(t, Ignition, CoreBloomLength));
+        return CountInGlow + (1 - CountInGlow) * EaseOutProgress(ComputeProgress(t, Ignition, CoreBloomLength));
     }
 
     /// <summary>Nach der Zündung drehen die Ringe erst schnell an und laufen dann gleichmäßig weiter.</summary>
@@ -165,19 +166,19 @@ public sealed class IntroTimeline
     {
         if (t <= Ignition) return 0;
         double steady = (t - Ignition).TotalSeconds * TurnsPerSecond;
-        return steady + SpinUpTurns * EaseOut(ComputeProgress(t, Ignition, SpinUpLength));
+        return steady + SpinUpTurns * EaseOutProgress(ComputeProgress(t, Ignition, SpinUpLength));
     }
 
     /// <summary>Nach dem Überspringen läuft der Übergang von seinem Stand aus weiter, damit nichts zurückspringt.</summary>
     private double ComputeExit(TimeSpan t)
     {
-        if (_skippedAt is not { } skip || t < skip) return EaseOut(ComputeProgress(t, _exitStart, _exitLength));
-        return _exitAtSkip + (1 - _exitAtSkip) * EaseOut(ComputeProgress(t, skip, SkipLength));
+        if (_skippedAt is not { } skip || t < skip) return EaseOutProgress(ComputeProgress(t, _exitStart, _exitLength));
+        return _exitAtSkip + (1 - _exitAtSkip) * EaseOutProgress(ComputeProgress(t, skip, SkipLength));
     }
 
     private static double ComputeProgress(TimeSpan t, TimeSpan start, TimeSpan length) =>
         Math.Clamp((t - start) / length, 0, 1);
 
     /// <summary>Kubisch: schneller Anfang und weiches Ende, so wirken Linien und Blenden wie eingerastet.</summary>
-    private static double EaseOut(double progress) => 1 - Math.Pow(1 - progress, 3);
+    private static double EaseOutProgress(double progress) => 1 - Math.Pow(1 - progress, EaseExponent);
 }
