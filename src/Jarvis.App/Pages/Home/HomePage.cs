@@ -132,7 +132,7 @@ public sealed class HomePage : ConsolePage
         {
             foreach (var model in source.Build().Where(r => r.Tiles.Count > 0))
             {
-                var row = new RowView(model, _rows.Count + 1, OnTileFocused) { Margin = new Thickness(0, 0, 0, RowGap) };
+                var row = new RowView(model, OnTileFocused) { Margin = new Thickness(0, 0, 0, RowGap) };
                 row.SetActive(false, instant: true);
                 _rows.Add(row);
                 _rowsPanel.Children.Add(row);

@@ -12,7 +12,7 @@ Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachan
 ### Geändert
 
 - Akzentfarbe überall Cyan statt Indigo, auch in den Einstellungen, an den Schaltern und auf der Handy-Tastatur.
-- Startbildschirm und obere Leiste im HUD-Look: feines Raster mit Scanlinie im Hintergrund, Reihen mit Nummer und Linie, Ecken an den Kacheln. Die Leiste zeigt CPU- und RAM-Last, Uhrzeit mit Sekundenring und Datum.
+- Startbildschirm und obere Leiste im HUD-Look: feines Raster mit Scanlinie im Hintergrund, Reihentitel mit Linie, Ecken an den Kacheln. Die Leiste zeigt CPU- und RAM-Last, Uhrzeit mit Sekundenring und Datum.
 
 ## [0.2.0] – 2026-12-16
 
