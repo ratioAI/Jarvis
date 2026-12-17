@@ -144,19 +144,34 @@ public partial class MainWindow : Window, INavigator
 
     public void SetAmbient(string? imagePath, string? seed) => Ambient.Show(imagePath, seed);
 
-    /// <summary>Legt das Intro über die ganze Bühne; der Startbildschirm baut sich darunter schon auf.</summary>
+    /// <summary>
+    /// Der Startbildschirm baut sich unter dem Intro schon auf. WPF zeichnet auch unter dessen deckendem Grund jeden Frame
+    /// mit, deshalb bleiben Hintergrund und Sucher mit ihren Weichzeichnern verborgen, bis das Intro durchscheint.
+    /// </summary>
     public void ShowIntro(UIElement intro)
     {
         IntroLayer.Children.Add(intro);
         IntroLayer.Visibility = Visibility.Visible;
+        SetBlurredLayersVisibility(Visibility.Hidden);
     }
+
+    /// <summary>Ab dem Übergang des Intros ist der Startbildschirm zu sehen.</summary>
+    public void RevealStageUnderIntro() => SetBlurredLayersVisibility(Visibility.Visible);
 
     /// <summary>Gibt dem Startbildschirm den Fokus zurück, den ihm das Fenster beim Aktivieren unter dem Intro nehmen kann.</summary>
     public void HideIntro()
     {
         IntroLayer.Children.Clear();
         IntroLayer.Visibility = Visibility.Collapsed;
+        RevealStageUnderIntro();
         if (_sheet is null) CurrentPage?.OnShown();
+    }
+
+    /// <summary>Verborgen statt eingeklappt, damit das Layout bleibt und der Sucher seinem Ziel weiter folgt.</summary>
+    private void SetBlurredLayersVisibility(Visibility visibility)
+    {
+        Ambient.Visibility = visibility;
+        Finder.Visibility = visibility;
     }
 
     private bool IsNativeContentVisible => NativeHost.Children.OfType<UIElement>().Any(c => c.Visibility == Visibility.Visible);

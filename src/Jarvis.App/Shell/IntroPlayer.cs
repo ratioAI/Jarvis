@@ -117,6 +117,7 @@ public sealed class IntroPlayer
         RefreshStatus();
         var frame = _timeline.ReadFrame();
         _view.Render(frame);
+        if (frame.Exit > 0) _window.RevealStageUnderIntro();
         if (frame.IsFinished) Finish();
     }
 
