@@ -58,8 +58,10 @@ public sealed class IntroView : Canvas
     /// <summary>Die Ringe treten hinter den Schriftzug zurück, ohne zu verschwinden.</summary>
     private const double RingsDimAtName = 0.55;
     private const double ExitScale = 0.12;
-    /// <summary>Mitte der Uhr in der oberen Leiste; dorthin ziehen sich die Ringe beim Übergang zusammen.</summary>
-    private const double ClockX = 1780;
+    /// <summary>Seitenrand der oberen Leiste, wie MainWindow.xaml ihn setzt.</summary>
+    private const double TopBarInset = 96;
+    /// <summary>Mitte des Uhrrings ganz rechts in der oberen Leiste; dorthin ziehen sich die Ringe beim Übergang zusammen.</summary>
+    private const double ClockX = MainWindow.StageWidth - TopBarInset - ClockRing.Diameter / 2;
     private const double ClockY = 64;
     /// <summary>Texte und Raster sind nach diesem Anteil des Übergangs weg, damit nur die Ringe zur Uhr fliegen.</summary>
     private const double ContentFadeShare = 0.5;

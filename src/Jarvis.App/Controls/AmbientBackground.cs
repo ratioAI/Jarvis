@@ -20,6 +20,7 @@ public sealed class AmbientBackground : Grid
     public static readonly Duration FadeDuration = TimeSpan.FromMilliseconds(300);
     /// <summary>Kleines Bild reicht: Es wird ohnehin unscharf, und das spart Speicher und Zeit.</summary>
     private const int DecodeWidth = 480;
+    private const byte AccentGlowAlpha = 0x2E;
 
     private readonly Image _front = CreateLayer();
     private readonly Image _back = CreateLayer();
@@ -29,7 +30,8 @@ public sealed class AmbientBackground : Grid
     public AmbientBackground()
     {
         SetResourceReference(BackgroundProperty, "InkBrush");
-        Children.Add(Glow(Color.FromArgb(0x2E, 0x5B, 0x5F, 0xEF), new Point(0.08, 0.0), 0.75));
+        var accent = (Color)Application.Current.FindResource("AccentDeepColor");
+        Children.Add(Glow(Color.FromArgb(AccentGlowAlpha, accent.R, accent.G, accent.B), new Point(0.08, 0.0), 0.75));
         Children.Add(Glow(Color.FromArgb(0x1A, 0x19, 0xC3, 0xA6), new Point(0.95, 1.0), 0.65));
         Children.Add(_tint);
         Children.Add(_back);

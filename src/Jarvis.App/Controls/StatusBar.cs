@@ -1,64 +1,98 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Jarvis.App.Theme;
+using Jarvis.App.Windows;
+using Jarvis.Core.Diagnostics;
 using Jarvis.Core.Input;
 using Jarvis.Core.Vpn;
 
 namespace Jarvis.App.Controls;
 
-/// <summary>Obere Leiste: Wortmarke links; rechts Controller mit Akku, VPN-Zustand mit Flagge und die Uhrzeit.</summary>
+/// <summary>
+/// Obere Leiste im HUD-Stil: Wortmarke links; rechts Controller mit Akku, VPN-Zustand mit Flagge, Systemlast, Uhrzeit
+/// mit Datum und ganz außen der Uhrring, in dem das Intro seine Ringe ablegt.
+/// </summary>
 public sealed class StatusBar : Grid
 {
-    private readonly PadChips _pads = new() { VerticalAlignment = VerticalAlignment.Center };
+    private const double BarHeight = 48;
+    private const string Wordmark = "JARVIS";
+    /// <summary>WPF kennt keinen Zeichenabstand; die Buchstaben stehen deshalb einzeln mit diesem Abstand.</summary>
+    private const double WordmarkSpacing = 8;
+    private const double ItemGap = 28;
+    private const double DateGap = 12;
+    private const double RingGap = 16;
+    private const string TimeFormat = "HH:mm";
+    private const string DateFormat = "ddd d. MMM";
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private static readonly TimeSpan ClockInterval = TimeSpan.FromSeconds(1);
+    /// <summary>Seltener als die Uhr: Die Last schwankt ständig, und eine zappelnde Zahl liest sich aus drei Metern schlecht.</summary>
+    private static readonly TimeSpan LoadInterval = TimeSpan.FromSeconds(2);
+
+    private readonly PadChips _pads = new() { VerticalAlignment = VerticalAlignment.Center, ChipStyleKey = "Chip.Hud" };
     private readonly Border _vpnChip;
     private readonly TextBlock _vpnShield;
     private readonly Image _vpnFlag = new() { Width = 28, Height = 21, Margin = new Thickness(10, 0, 0, 0), Stretch = Stretch.Uniform };
-    private readonly TextBlock _vpnText = Label("", "Text.Label");
-    private readonly TextBlock _clock = Label("", "Text.Row");
-    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly TextBlock _vpnText = Label("", "Text.HudLabel");
+    private readonly TextBlock _load = Label("", "Text.HudLabel");
+    private readonly TextBlock _time = Label("", "Text.Row");
+    private readonly TextBlock _date = Label("", "Text.HudLabel");
+    private readonly ClockRing _ring = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly SystemLoadReader _loadReader = new();
+    private readonly DispatcherTimer _clockTimer = new() { Interval = ClockInterval };
+    private readonly DispatcherTimer _loadTimer = new() { Interval = LoadInterval };
 
     public StatusBar()
     {
-        Height = 48;
+        Height = BarHeight;
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var wordmark = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-        wordmark.SetResourceReference(StyleProperty, "Text.Row");
-        wordmark.Inlines.Add(new Run("Jarvis"));
-        Children.Add(wordmark);
+        Children.Add(CreateWordmark());
 
         _vpnShield = Icon(Icons.Shield, 22);
         var vpnContent = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         vpnContent.Children.Add(_vpnShield);
         vpnContent.Children.Add(_vpnFlag);
         _vpnText.Margin = new Thickness(10, 0, 0, 0);
+        _vpnText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         vpnContent.Children.Add(_vpnText);
-        _vpnChip = Chip(vpnContent);
+        _vpnChip = new Border { Child = vpnContent };
+        _vpnChip.SetResourceReference(StyleProperty, "Chip.Hud");
 
-        _clock.Margin = new Thickness(28, 0, 0, 0);
-        _clock.VerticalAlignment = VerticalAlignment.Center;
-        Typography.SetNumeralAlignment(_clock, FontNumeralAlignment.Tabular);
+        _load.Margin = new Thickness(ItemGap, 0, 0, 0);
+        Typography.SetNumeralAlignment(_load, FontNumeralAlignment.Tabular);
+        _time.Margin = new Thickness(ItemGap, 0, 0, 0);
+        _time.SetResourceReference(TextBlock.FontFamilyProperty, "HudFont");
+        Typography.SetNumeralAlignment(_time, FontNumeralAlignment.Tabular);
+        _date.Margin = new Thickness(DateGap, 0, 0, 0);
+        _ring.Margin = new Thickness(RingGap, 0, 0, 0);
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         right.Children.Add(_pads);
         right.Children.Add(_vpnChip);
-        right.Children.Add(_clock);
+        right.Children.Add(_load);
+        right.Children.Add(_time);
+        right.Children.Add(_date);
+        right.Children.Add(_ring);
         SetColumn(right, 1);
         Children.Add(right);
 
         _clockTimer.Tick += (_, _) => UpdateClock();
-        Loaded += (_, _) => { UpdateClock(); _clockTimer.Start(); };
-        Unloaded += (_, _) => _clockTimer.Stop();
+        _loadTimer.Tick += (_, _) => UpdateLoad();
+        Loaded += (_, _) => StartUpdates();
+        Unloaded += (_, _) => StopUpdates();
     }
 
     /// <summary>Feste Uhrzeit für Vorschaubilder.</summary>
     public DateTime? FixedTime { get; set; }
+
+    /// <summary>Feste Auslastung in Prozent für Vorschaubilder; die echte Last wäre auf jedem Bild eine andere.</summary>
+    public (double Cpu, double Memory)? FixedLoad { get; set; }
 
     public void ShowPads(IReadOnlyList<PadInfo> pads) => _pads.Show(pads);
 
@@ -69,19 +103,55 @@ public sealed class StatusBar : Grid
         _vpnFlag.Visibility = _vpnFlag.Source is null ? Visibility.Collapsed : Visibility.Visible;
         _vpnText.Text = snapshot.State switch
         {
-            VpnState.Unavailable => "Kein VPN",
-            VpnState.Disabled => "VPN gesperrt",
+            VpnState.Unavailable => "KEIN VPN",
+            VpnState.Disabled => "VPN GESPERRT",
             _ => snapshot.Country.ToUpperInvariant(),
         };
     }
 
-    private void UpdateClock() => _clock.Text = (FixedTime ?? DateTime.Now).ToString("HH:mm");
-
-    private static Border Chip(UIElement content)
+    private void StartUpdates()
     {
-        var chip = new Border { Child = content };
-        chip.SetResourceReference(StyleProperty, "Chip");
-        return chip;
+        UpdateClock();
+        UpdateLoad();
+        _clockTimer.Start();
+        if (FixedLoad is null) _loadTimer.Start();
+    }
+
+    private void StopUpdates()
+    {
+        _clockTimer.Stop();
+        _loadTimer.Stop();
+    }
+
+    private void UpdateClock()
+    {
+        var now = FixedTime ?? DateTime.Now;
+        _time.Text = now.ToString(TimeFormat, German);
+        _date.Text = now.ToString(DateFormat, German).ToUpper(German);
+        _ring.Show(now);
+    }
+
+    private void UpdateLoad()
+    {
+        if (FixedLoad is { } fixedLoad)
+        {
+            _load.Text = SystemLoad.Describe(fixedLoad.Cpu, fixedLoad.Memory);
+            return;
+        }
+        if (_loadReader.TryRead(out double cpu, out double memory)) _load.Text = SystemLoad.Describe(cpu, memory);
+    }
+
+    private static StackPanel CreateWordmark()
+    {
+        var wordmark = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        foreach (char letter in Wordmark)
+        {
+            var text = Label(letter.ToString(), "Text.Row");
+            text.SetResourceReference(TextBlock.FontFamilyProperty, "HudFont");
+            if (wordmark.Children.Count > 0) text.Margin = new Thickness(WordmarkSpacing, 0, 0, 0);
+            wordmark.Children.Add(text);
+        }
+        return wordmark;
     }
 
     private static TextBlock Icon(string glyph, double size)

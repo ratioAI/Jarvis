@@ -17,6 +17,9 @@ public sealed class Viewfinder : FrameworkElement
     public const double Thickness = 4;
     /// <summary>Zeitkonstante der Nachführung; nach etwa drei davon sitzt der Sucher.</summary>
     public const double FollowSeconds = 0.045;
+    /// <summary>Kleines Leuchten in Cyan; es liegt nur auf den vier Ecken, weil der Sucher sonst nichts zeichnet.</summary>
+    private const double GlowRadius = 12;
+    private const double GlowOpacity = 0.7;
 
     /// <summary>Elemente mit diesem Wert bekommen den Sucher; Listen und Tasten zeigen den Fokus selbst.</summary>
     public static readonly DependencyProperty IsTargetProperty = DependencyProperty.RegisterAttached(
@@ -41,9 +44,9 @@ public sealed class Viewfinder : FrameworkElement
         Effect = new DropShadowEffect
         {
             Color = (Color)Application.Current.FindResource("AccentColor"),
-            BlurRadius = 18,
+            BlurRadius = GlowRadius,
             ShadowDepth = 0,
-            Opacity = 0.7,
+            Opacity = GlowOpacity,
         };
         Opacity = 0;
     }
@@ -106,22 +109,28 @@ public sealed class Viewfinder : FrameworkElement
     {
         if (_frame.IsEmpty) return;
         double l = Math.Min(BracketLength, Math.Min(_frame.Width, _frame.Height) / 3);
-        DrawCorner(dc, _frame.TopLeft, l, 1, 1);
-        DrawCorner(dc, _frame.TopRight, l, -1, 1);
-        DrawCorner(dc, _frame.BottomLeft, l, 1, -1);
-        DrawCorner(dc, _frame.BottomRight, l, -1, -1);
+        dc.DrawGeometry(null, _pen, CreateCorners(_frame, l));
     }
 
-    private void DrawCorner(DrawingContext dc, Point corner, double length, int dx, int dy)
+    /// <summary>Die vier Eckwinkel eines Rahmens in einer Geometrie; die feinen Ecken der Kacheln haben dieselbe Form.</summary>
+    public static Geometry CreateCorners(Rect frame, double length)
     {
         var geometry = new StreamGeometry();
-        using (var ctx = geometry.Open())
+        using (var figures = geometry.Open())
         {
-            ctx.BeginFigure(new Point(corner.X, corner.Y + dy * length), isFilled: false, isClosed: false);
-            ctx.LineTo(corner, isStroked: true, isSmoothJoin: true);
-            ctx.LineTo(new Point(corner.X + dx * length, corner.Y), isStroked: true, isSmoothJoin: true);
+            AddCorner(figures, frame.TopLeft, length, 1, 1);
+            AddCorner(figures, frame.TopRight, length, -1, 1);
+            AddCorner(figures, frame.BottomLeft, length, 1, -1);
+            AddCorner(figures, frame.BottomRight, length, -1, -1);
         }
         geometry.Freeze();
-        dc.DrawGeometry(null, _pen, geometry);
+        return geometry;
+    }
+
+    private static void AddCorner(StreamGeometryContext figures, Point corner, double length, int dx, int dy)
+    {
+        figures.BeginFigure(new Point(corner.X, corner.Y + dy * length), isFilled: false, isClosed: false);
+        figures.LineTo(corner, isStroked: true, isSmoothJoin: true);
+        figures.LineTo(new Point(corner.X + dx * length, corner.Y), isStroked: true, isSmoothJoin: true);
     }
 }

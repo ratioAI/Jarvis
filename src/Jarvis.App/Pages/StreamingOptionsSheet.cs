@@ -103,6 +103,8 @@ public sealed class StreamingOptionsSheet : ConsoleSheet
         _meta.Text = StreamingRowSource.Describe(_tile with { UseVpn = _useVpn });
         _knob.HorizontalAlignment = _useVpn ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         _switchTrack.SetResourceReference(Border.BackgroundProperty, _useVpn ? "AccentBrush" : "TextFaintBrush");
+        // Ein heller Knopf verschwände auf dem hellen Cyan; dunkel hebt er sich ab wie bei den Schaltern der Einstellungen.
+        _knob.SetResourceReference(Shape.FillProperty, _useVpn ? "InkBrush" : "TextBrush");
     }
 
     /// <summary>Erklärung hinter ⓘ: warum Edge meist ohne VPN startet oder warum der Browser immer darüber geht.</summary>
@@ -125,7 +127,6 @@ public sealed class StreamingOptionsSheet : ConsoleSheet
         _knob.Height = KnobSize;
         _knob.Margin = new Thickness((SwitchHeight - KnobSize) / 2);
         _knob.VerticalAlignment = VerticalAlignment.Center;
-        _knob.SetResourceReference(Shape.FillProperty, "TextBrush");
         _switchTrack.Width = SwitchWidth;
         _switchTrack.Height = SwitchHeight;
         _switchTrack.CornerRadius = new CornerRadius(SwitchHeight / 2);

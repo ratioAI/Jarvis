@@ -20,6 +20,9 @@ public sealed class PadChips : WrapPanel
     /// <summary>Abstand unter jedem Chip, falls die Chips umbrechen (Overlay); die obere Leiste braucht keinen.</summary>
     public double RowGap { get; init; }
 
+    /// <summary>Die obere Leiste zeigt die Chips im HUD-Stil, das Overlay im gewohnten.</summary>
+    public string ChipStyleKey { get; init; } = "Chip";
+
     public void Show(IReadOnlyList<PadInfo> pads)
     {
         Children.Clear();
@@ -41,7 +44,7 @@ public sealed class PadChips : WrapPanel
             content.Children.Add(battery);
         }
         var chip = new Border { Child = content, Margin = new Thickness(0, 0, Gap, RowGap) };
-        chip.SetResourceReference(StyleProperty, "Chip");
+        chip.SetResourceReference(StyleProperty, ChipStyleKey);
         return chip;
     }
 

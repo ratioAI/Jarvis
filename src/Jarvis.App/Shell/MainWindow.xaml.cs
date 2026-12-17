@@ -20,6 +20,10 @@ public partial class MainWindow : Window, INavigator
     public const double StageHeight = 1080;
     private static readonly TimeSpan PageTransition = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(3);
+    /// <summary>Feste Uhrzeit der Demo; mit Sekunden, damit Vorschaubilder den Sekundenbogen der Uhr zeigen.</summary>
+    private static readonly TimeSpan DemoTimeOfDay = new(21, 47, 38);
+    private const double DemoCpuPercent = 12;
+    private const double DemoMemoryPercent = 41;
 
     private readonly ConsoleContext _context;
     private readonly Stack<ConsolePage> _pages = new();
@@ -52,7 +56,11 @@ public partial class MainWindow : Window, INavigator
         context.Vpn.Changed += () => Dispatcher.BeginInvoke(() => TopBar.ShowVpn(context.Vpn.Current));
         TopBar.ShowPads(context.Pads.Pads);
         TopBar.ShowVpn(context.Vpn.Current);
-        if (context.IsDemo) TopBar.FixedTime = DateTime.Today.AddHours(21).AddMinutes(47);
+        if (context.IsDemo)
+        {
+            TopBar.FixedTime = DateTime.Today + DemoTimeOfDay;
+            TopBar.FixedLoad = (DemoCpuPercent, DemoMemoryPercent);
+        }
     }
 
     public ConsolePage? CurrentPage => _pages.Count > 0 ? _pages.Peek() : null;
