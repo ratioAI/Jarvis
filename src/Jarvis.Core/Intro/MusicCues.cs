@@ -16,6 +16,8 @@ public sealed record MusicCues(IReadOnlyList<TimeSpan> CountIn, TimeSpan? FirstH
     private const int HitLookbackFrames = 10;
     private const double BeatShareOfPeak = 0.05;
     private const double BeatJumpFactor = 3;
+    /// <summary>Hi-Hats schwellen oft über drei, vier Fenster an; ein Schlag misst sich deshalb am leisesten der letzten 50 ms.</summary>
+    private const int BeatRiseFrames = 5;
     private static readonly TimeSpan MinBeatSpacing = TimeSpan.FromMilliseconds(150);
 
     /// <summary>Erwartet die Samples gemischt auf einen Kanal; ausgewertet wird höchstens das Analysefenster.</summary>
@@ -80,14 +82,22 @@ public sealed record MusicCues(IReadOnlyList<TimeSpan> CountIn, TimeSpan? FirstH
         TimeSpan hitAt = GetFrameStart(hit, frameSamples, sampleRate);
         for (int i = 0; i < hit; i++)
         {
-            double previous = i > 0 ? levels[i - 1] : 0;
-            if (levels[i] < audible || levels[i] < BeatJumpFactor * previous) continue;
+            if (levels[i] < audible || levels[i] < BeatJumpFactor * FindQuietestLevelBefore(levels, i)) continue;
             TimeSpan at = GetFrameStart(i, frameSamples, sampleRate);
             bool isFarFromLastBeat = beats.Count == 0 || at - beats[^1] >= MinBeatSpacing;
             bool isFarFromHit = hitAt - at >= MinBeatSpacing;
             if (isFarFromLastBeat && isFarFromHit) beats.Add(at);
         }
         return beats;
+    }
+
+    /// <summary>Vor dem ersten Fenster herrscht Stille, deshalb gilt dort null.</summary>
+    private static double FindQuietestLevelBefore(double[] levels, int frame)
+    {
+        if (frame == 0) return 0;
+        double quietest = double.MaxValue;
+        for (int i = Math.Max(0, frame - BeatRiseFrames); i < frame; i++) quietest = Math.Min(quietest, levels[i]);
+        return quietest;
     }
 
     private static int CountSamples(TimeSpan length, int sampleRate) =>

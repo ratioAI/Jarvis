@@ -9,6 +9,9 @@ public class MusicCuesTests
     private const float SongLevel = 0.8f;
     private const double SongFrequency = 110;
     private static readonly TimeSpan ClickLength = TimeSpan.FromMilliseconds(5);
+    private static readonly TimeSpan SwellLength = TimeSpan.FromMilliseconds(40);
+    /// <summary>Pegelverdopplungen beim Anschwellen; jedes 10-ms-Fenster ist dann nur etwa doppelt so laut wie das vorige.</summary>
+    private const int SwellDoublings = 4;
     private static readonly TimeSpan Tolerance = TimeSpan.FromMilliseconds(20);
 
     [Fact]
@@ -40,6 +43,22 @@ public class MusicCuesTests
 
         Assert.Equal(4, cues.CountIn.Count);
         AssertNear(TimeSpan.FromMilliseconds(2508), cues.FirstHit);
+    }
+
+    [Fact]
+    public void Analyze_FindsBeatsThatSwellOverSeveralFrames()
+    {
+        // Hi-Hats schwellen oft über mehrere Messfenster an, ohne dass ein einzelnes Fenster dreimal so laut ist wie das vorige.
+        var mono = Silence(TimeSpan.FromSeconds(5));
+        var beats = new[] { 500, 1000, 1500, 2000 }.Select(ms => TimeSpan.FromMilliseconds(ms)).ToList();
+        foreach (var at in beats) AddSwellingClick(mono, at);
+        AddSong(mono, TimeSpan.FromMilliseconds(2500));
+
+        var cues = MusicCues.Analyze(mono, SampleRate);
+
+        Assert.Equal(beats.Count, cues.CountIn.Count);
+        for (int i = 0; i < beats.Count; i++) Assert.InRange(cues.CountIn[i], beats[i], beats[i] + SwellLength);
+        AssertNear(TimeSpan.FromMilliseconds(2500), cues.FirstHit);
     }
 
     [Fact]
@@ -83,6 +102,19 @@ public class MusicCuesTests
         int start = SampleIndex(at);
         int end = Math.Min(mono.Length, start + SampleIndex(ClickLength));
         for (int i = start; i < end; i++) mono[i] = ClickLevel;
+    }
+
+    /// <summary>Steigt über <see cref="SwellLength"/> exponentiell auf <see cref="ClickLevel"/> und hält dann kurz.</summary>
+    private static void AddSwellingClick(float[] mono, TimeSpan at)
+    {
+        int start = SampleIndex(at);
+        int swell = SampleIndex(SwellLength);
+        int end = Math.Min(mono.Length, start + swell + SampleIndex(ClickLength));
+        for (int i = start; i < end; i++)
+        {
+            double progress = Math.Min(1, (double)(i - start) / swell);
+            mono[i] = ClickLevel * (float)Math.Pow(2, SwellDoublings * (progress - 1));
+        }
     }
 
     private static void AddSong(float[] mono, TimeSpan from)
