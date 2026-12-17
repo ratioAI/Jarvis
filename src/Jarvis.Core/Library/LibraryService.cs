@@ -28,6 +28,7 @@ public sealed class LibraryService : ILibrary, IDisposable
     private TaskCompletionSource? _nextScan;
     private CancellationTokenSource _coverLookup = new();
     private volatile IReadOnlyList<GameEntry> _games = [];
+    private volatile bool _hasScanned;
     private volatile ConcurrentDictionary<string, string> _coverPaths = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset _lastCoverAnnouncement = DateTimeOffset.MinValue;
     private bool _isCoverAnnouncementPending;
@@ -44,6 +45,9 @@ public sealed class LibraryService : ILibrary, IDisposable
     }
 
     public IReadOnlyList<GameEntry> Games => _games;
+
+    /// <summary>Auch ein gescheiterter Scan beendet das Laden; sonst stünde „wird geladen“ für immer da.</summary>
+    public bool HasScanned => _hasScanned;
 
     /// <summary>Kommt aus dem Scan-Thread, aus der Cover-Suche oder vom Aufrufer von <see cref="Update"/>.</summary>
     public event Action? Changed;
@@ -109,6 +113,7 @@ public sealed class LibraryService : ILibrary, IDisposable
             {
                 // Ein Fehler in einem Scanner darf den Dienst nicht anhalten: protokollieren, dem Aufrufer melden, weiter.
                 _log.Write($"Bibliothek: Scan fehlgeschlagen: {ex}");
+                _hasScanned = true;
                 current.SetException(ex);
             }
 
@@ -141,6 +146,7 @@ public sealed class LibraryService : ILibrary, IDisposable
 
         _games = result.Games;
         _coverPaths = covers;
+        _hasScanned = true;
         _log.Write($"Bibliothek: {result.Games.Count} Spiele, {missing.Count} ohne lokales Cover");
         Changed?.Invoke();
         StartCoverPass(missing, covers);

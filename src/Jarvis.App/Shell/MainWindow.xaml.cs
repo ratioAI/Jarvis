@@ -131,6 +131,21 @@ public partial class MainWindow : Window, INavigator
 
     public void SetAmbient(string? imagePath, string? seed) => Ambient.Show(imagePath, seed);
 
+    /// <summary>Legt das Intro über die ganze Bühne; der Startbildschirm baut sich darunter schon auf.</summary>
+    public void ShowIntro(UIElement intro)
+    {
+        IntroLayer.Children.Add(intro);
+        IntroLayer.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Gibt dem Startbildschirm den Fokus zurück, den ihm das Fenster beim Aktivieren unter dem Intro nehmen kann.</summary>
+    public void HideIntro()
+    {
+        IntroLayer.Children.Clear();
+        IntroLayer.Visibility = Visibility.Collapsed;
+        if (_sheet is null) CurrentPage?.OnShown();
+    }
+
     private bool IsNativeContentVisible => NativeHost.Children.OfType<UIElement>().Any(c => c.Visibility == Visibility.Visible);
 
     public void RefreshHints()

@@ -10,8 +10,10 @@ public sealed class BrowserService : IBrowserService
 
     public BrowserService(ConsoleContext context) => _context = context;
 
+    /// <summary>Webseiten bringen oft eigenen Ton mit, etwa Videos; die Startmusik soll sie nicht übertönen.</summary>
     public void Open(string? url = null, BrowserMode mode = BrowserMode.Normal)
     {
+        _context.FadeOutStartMusic();
         _page ??= new BrowserPage(_context);
         _page.Open(url, mode);
         if (!ReferenceEquals(_context.Navigator.CurrentPage, _page)) _context.Navigator.Navigate(_page);

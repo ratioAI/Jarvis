@@ -61,6 +61,7 @@ public static class Composition
     {
         context.Input = new InputRouter(context, window);
         LibraryModule.Attach(context, window);
+        FadeStartMusicForGames(context);
         AttachSystem(context, window);
         AttachUpdates(context);
         context.HomeRows.Add(new LibraryRowSource(context));
@@ -73,6 +74,13 @@ public static class Composition
         context.Browser = new BrowserService(context);
         window.Navigate(new HomePage(context));
     }
+
+    /// <summary>Ein Spiel bringt eigenen Ton mit; die Startmusik weicht, sobald es läuft, nicht schon beim Druck auf A.</summary>
+    private static void FadeStartMusicForGames(ConsoleContext context) =>
+        context.Launcher.RunningGameChanged += () =>
+        {
+            if (context.Launcher.RunningGame is not null) context.FadeOutStartMusic();
+        };
 
     /// <summary>Streaming-Reihe; die Demo startet kein Edge und fragt keinen Proxy an.</summary>
     private static void AttachStreaming(ConsoleContext context, MainWindow window)
@@ -153,9 +161,15 @@ public static class Composition
         var blanker = new ScreenBlanker(context, window);
         var actions = new SystemActions(context, blanker);
         var overlay = new HomeOverlay(context, window, actions);
-        context.StartDesktopMode = context.IsDemo
+        Action startDesktop = context.IsDemo
             ? () => context.Navigator.ShowToast("Desktop-Modus (Demo)", Icons.Desktop)
             : new DesktopMode(context, window).Start;
+        // Die Konsole bleibt im Desktop-Modus offen; ohne Ausblenden liefe die Startmusik unter dem Explorer weiter.
+        context.StartDesktopMode = () =>
+        {
+            context.FadeOutStartMusic();
+            startDesktop();
+        };
         context.ShowPowerMenu = () => context.Navigator.ShowSheet(new PowerSheet(context, actions));
         context.HomePressed = () =>
         {

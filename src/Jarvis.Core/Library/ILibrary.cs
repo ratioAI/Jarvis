@@ -5,6 +5,9 @@ public interface ILibrary
 {
     IReadOnlyList<GameEntry> Games { get; }
 
+    /// <summary>Ist der erste Scan durch? Vorher heißt eine leere Liste nur, dass die Bibliothek noch lädt.</summary>
+    bool HasScanned { get; }
+
     /// <summary>Spiele oder Nutzerdaten haben sich geändert. Kann aus einem Hintergrund-Thread kommen.</summary>
     event Action? Changed;
 

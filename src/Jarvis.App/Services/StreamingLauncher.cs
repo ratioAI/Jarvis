@@ -55,7 +55,10 @@ public sealed class StreamingLauncher : IStreamingLauncher
         _isStarting = true;
         try
         {
-            if (await StartEdgeAsync(tile) is { } session) _ = WatchAsync(session);
+            if (await StartEdgeAsync(tile) is not { } session) return;
+            // Erst wenn Edge läuft: Scheitert der Start, bleibt die Musik auf dem Startbildschirm.
+            _context.FadeOutStartMusic();
+            _ = WatchAsync(session);
         }
         finally
         {

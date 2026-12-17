@@ -145,6 +145,16 @@ internal static class Scenes
                 PreviewHarness.Pump();
             },
             ["einstellungen-ton"] = h => OpenSettings(h, SettingsArea.Sound),
+            ["einstellungen-intro"] = h =>
+            {
+                // Mit gewählter Musik und Namen, damit die Zeilen des Intros Werte zeigen; die Datei muss dafür nicht existieren.
+                var intro = h.Context.Settings.Intro;
+                intro.MusicPath = Path.Combine(LibraryModule.DemoFolder(h.Context.Paths), "Startmusik.mp3");
+                intro.GreetingName = "Alexander";
+                OpenSettings(h, SettingsArea.Sound);
+                // Unter Ausgabegerät, Lautstärke, Lippensynchron, Klänge und „Intro beim Start“ steht die Startmusik.
+                h.Press(UiAction.Down, UiAction.Down, UiAction.Down, UiAction.Down, UiAction.Down);
+            },
             ["einstellungen-bild"] = h => OpenSettings(h, SettingsArea.Display),
             ["einstellungen-controller"] = h => OpenSettings(h, SettingsArea.Controller),
             ["einstellungen-netzwerk"] = h => OpenSettings(h, SettingsArea.Network),
