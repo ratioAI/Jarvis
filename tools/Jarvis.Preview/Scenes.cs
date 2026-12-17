@@ -152,8 +152,6 @@ internal static class Scenes
                 intro.MusicPath = Path.Combine(LibraryModule.DemoFolder(h.Context.Paths), "Startmusik.mp3");
                 intro.GreetingName = "Alexander";
                 OpenSettings(h, SettingsArea.Sound);
-                // Unter Ausgabegerät, Lautstärke, Lippensynchron, Klänge und „Intro beim Start“ steht die Startmusik.
-                h.Press(UiAction.Down, UiAction.Down, UiAction.Down, UiAction.Down, UiAction.Down);
             },
             ["einstellungen-bild"] = h => OpenSettings(h, SettingsArea.Display),
             ["einstellungen-controller"] = h => OpenSettings(h, SettingsArea.Controller),
