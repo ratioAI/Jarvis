@@ -61,8 +61,8 @@ public sealed class StartMusic : IDisposable
 
     /// <summary>
     /// Uhr des Intros, die nie stehen bleibt: Solange die Musik spielt, zählt, was gerade aus dem Lautsprecher kommt, nicht
-    /// wie weit die Datei gelesen ist. Ab Liedende, Gerätefehler, Ausblenden oder Freigeben zählt die Systemuhr ab der
-    /// letzten Audioposition weiter, damit das Intro sein Ende auch ohne Musik erreicht.
+    /// wie weit die Datei gelesen ist. Ab Liedende, Gerätefehler, hängender Ausgabe, Ausblenden oder Freigeben zählt die
+    /// Systemuhr ab der letzten Audioposition weiter, damit das Intro sein Ende auch ohne Musik erreicht.
     /// </summary>
     public TimeSpan Position
     {
@@ -178,7 +178,10 @@ public sealed class StartMusic : IDisposable
     /// <summary>Nur unter der Sperre; nach dem Umschalten der Uhr ändert ein Wert nichts mehr.</summary>
     private void ReadAudioPosition()
     {
-        if (IsOutputPlaying() && TryReadPlayedTime(out var played)) _clock.TakeAudioPosition(played);
+        if (!IsOutputPlaying() || _clock.HasStalled || !TryReadPlayedTime(out var played)) return;
+        _clock.TakeAudioPosition(played);
+        // Eine hängende Ausgabe meldet selbst keinen Fehler; ohne diesen Eintrag bliebe die stumme Musik unerklärt.
+        if (_clock.HasStalled) _log.Write("Startmusik hängt, das Intro läuft nach der Systemuhr weiter.");
     }
 
     /// <summary>Liest die Audioposition ein letztes Mal, damit die Uhr ohne Sprung auf die Systemuhr übergeht.</summary>

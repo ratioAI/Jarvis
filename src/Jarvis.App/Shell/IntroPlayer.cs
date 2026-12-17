@@ -19,6 +19,11 @@ public sealed class IntroPlayer
 {
     /// <summary>Länger soll niemand auf Schwarz warten, etwa weil die Datei auf einem schlafenden Laufwerk liegt.</summary>
     private static readonly TimeSpan MusicWaitLimit = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// So weit darf die Musikuhr hinter der echten Zeit zurückbleiben, etwa weil die Ausgabe immer wieder stockt. Danach
+    /// endet das Intro nach der echten Zeit, denn bis zu seinem Ende schluckt es jede Eingabe.
+    /// </summary>
+    private static readonly TimeSpan MaxMusicClockLag = TimeSpan.FromSeconds(1);
     /// <summary>Die Systemzeilen ändern sich selten; sie nur so oft zu lesen, hält jeden Frame schlank.</summary>
     private static readonly TimeSpan StatusInterval = TimeSpan.FromMilliseconds(250);
     private const string DateFormat = "dddd, d. MMMM yyyy";
@@ -185,10 +190,16 @@ public sealed class IntroPlayer
         }
     }
 
-    /// <summary>Die Zeitleiste mit der Uhr, der sie folgt, damit Zeichnen und Überspringen dieselbe Zeit lesen.</summary>
+    /// <summary>
+    /// Die Zeitleiste mit der Uhr, der sie folgt, damit Zeichnen und Überspringen dieselbe Zeit lesen. Die echte Zeit
+    /// begrenzt beide: Auch ein Überspringen auf einer hängenden Uhr endet spätestens kurz danach.
+    /// </summary>
     private sealed class ClockedTimeline(IntroTimeline timeline, Func<TimeSpan> clock)
     {
-        public IntroFrame ReadFrame() => timeline.At(clock());
+        private readonly Stopwatch _sinceStart = Stopwatch.StartNew();
+
+        public IntroFrame ReadFrame() =>
+            timeline.At(_sinceStart.Elapsed > timeline.End + MaxMusicClockLag ? timeline.End : clock());
 
         public void Skip() => timeline.SkipAt(clock());
     }

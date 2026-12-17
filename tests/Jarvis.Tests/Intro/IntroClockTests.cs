@@ -82,6 +82,63 @@ public class IntroClockTests
         Assert.Equal(Ms(2000), _clock.Elapsed);
     }
 
+    /// <summary>Eine hängende Ausgabe meldet keinen Fehler; ohne Umschalten bliebe das Intro stehen und schluckte jede Taste.</summary>
+    [Fact]
+    public void Stalling_SwitchesToTheSystemClock()
+    {
+        _clock.TakeAudioPosition(Ms(2000));
+        _time.Advance(Ms(500));
+        _clock.TakeAudioPosition(Ms(2000));
+        _time.Advance(Ms(1000));
+
+        Assert.True(_clock.HasStalled);
+        Assert.Equal(Ms(3000), _clock.Elapsed);
+    }
+
+    [Fact]
+    public void Stalling_ToleratesShortPauses()
+    {
+        _clock.TakeAudioPosition(Ms(2000));
+        _time.Advance(Ms(400));
+        _clock.TakeAudioPosition(Ms(2000));
+        _time.Advance(Ms(400));
+        _clock.TakeAudioPosition(Ms(2400));
+        _time.Advance(Ms(400));
+        _clock.TakeAudioPosition(Ms(2400));
+
+        Assert.False(_clock.HasStalled);
+        Assert.Equal(Ms(2400), _clock.Elapsed);
+    }
+
+    /// <summary>Manches Gerät braucht nach dem Start etwas, bis es die ersten Samples abspielt.</summary>
+    [Fact]
+    public void Stalling_WaitsLongerForTheFirstSound()
+    {
+        _clock.TakeAudioPosition(TimeSpan.Zero);
+        _time.Advance(Ms(900));
+        _clock.TakeAudioPosition(TimeSpan.Zero);
+        Assert.False(_clock.HasStalled);
+
+        _time.Advance(Ms(100));
+        _clock.TakeAudioPosition(TimeSpan.Zero);
+        _time.Advance(Ms(500));
+
+        Assert.True(_clock.HasStalled);
+        Assert.Equal(Ms(500), _clock.Elapsed);
+    }
+
+    /// <summary>Hat die Musik selbst umgeschaltet, etwa beim Ausblenden, hing die Ausgabe nicht.</summary>
+    [Fact]
+    public void Stalling_IsNotReportedAfterSwitching()
+    {
+        _clock.TakeAudioPosition(Ms(2000));
+        _clock.SwitchToSystemClock();
+        _time.Advance(Ms(1000));
+        _clock.TakeAudioPosition(Ms(2000));
+
+        Assert.False(_clock.HasStalled);
+    }
+
     private static TimeSpan Ms(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
 
     private sealed class ManualTime : TimeProvider
