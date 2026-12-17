@@ -136,7 +136,7 @@ public sealed class IntroView : Canvas
     private readonly TranslateTransform _scanShift = new();
     private readonly TextBlock _greeting;
     private readonly TextBlock _date;
-    private int _statusChars;
+    private int _statusCharacterCount;
 
     /// <param name="isMotionReduced">Bei „Bewegung reduzieren“ fliegen die Ringe nicht zur Uhr, sie verblassen mit dem Grund.</param>
     public IntroView(bool isMotionReduced)
@@ -188,11 +188,11 @@ public sealed class IntroView : Canvas
             _rows[^1].Remove(_systems);
             _rows.RemoveAt(_rows.Count - 1);
         }
-        _statusChars = 0;
+        _statusCharacterCount = 0;
         for (int i = 0; i < lines.Count; i++)
         {
             _rows[i].Show(lines[i]);
-            _statusChars += _rows[i].CharCount;
+            _statusCharacterCount += _rows[i].CharacterCount;
         }
     }
 
@@ -255,7 +255,7 @@ public sealed class IntroView : Canvas
     private void RenderSystems(double reveal, double opacity)
     {
         _systems.Opacity = opacity;
-        int budget = (int)(reveal * _statusChars);
+        int budget = (int)(reveal * _statusCharacterCount);
         foreach (var row in _rows) budget = row.Reveal(budget);
     }
 
@@ -480,7 +480,7 @@ public sealed class IntroView : Canvas
 
         public IntroStatusLine? Line { get; private set; }
 
-        public int CharCount => _fullLabel.Length + _fullValue.Length;
+        public int CharacterCount => _fullLabel.Length + _fullValue.Length;
 
         /// <summary>Was fehlt oder noch lädt, steht in Bernstein, damit es aus drei Metern ohne Lesen auffällt.</summary>
         public void Show(IntroStatusLine line)

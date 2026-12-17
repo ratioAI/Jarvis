@@ -39,13 +39,13 @@ public sealed class ClockRing : FrameworkElement
         InvalidateVisual();
     }
 
-    protected override void OnRender(DrawingContext dc)
+    protected override void OnRender(DrawingContext drawingContext)
     {
         var center = new Point(Diameter / 2, Diameter / 2);
         double radius = (Diameter - ArcThickness) / 2;
-        dc.DrawEllipse(null, _track, center, radius, radius);
+        drawingContext.DrawEllipse(null, _track, center, radius, radius);
         if (_seconds == 0) return;
-        dc.DrawGeometry(null, _arc, CreateArc(center, radius, FullTurnDegrees * _seconds / SecondsPerTurn));
+        drawingContext.DrawGeometry(null, _arc, CreateArc(center, radius, FullTurnDegrees * _seconds / SecondsPerTurn));
     }
 
     private static Geometry CreateArc(Point center, double radius, double sweepDegrees)

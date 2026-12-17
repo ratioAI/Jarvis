@@ -91,7 +91,7 @@ internal sealed class ConsoleKeeper
             UseShellExecute = false,
             WorkingDirectory = _installDirectory,
         };
-        foreach (var argument in _policy.NextStartArguments()) start.ArgumentList.Add(argument);
+        foreach (var argument in _policy.GetNextStartArguments()) start.ArgumentList.Add(argument);
         try
         {
             var process = Process.Start(start);

@@ -20,9 +20,9 @@ public sealed class SystemLoadReader
         if (!GlobalMemoryStatusEx(ref memory)) return false;
 
         var now = new CpuTimes(idle, kernel, user);
-        cpuPercent = SystemLoad.CpuPercent(_earlier, now);
+        cpuPercent = SystemLoad.ComputeCpuPercent(_earlier, now);
         _earlier = now;
-        memoryPercent = SystemLoad.MemoryPercent(memory.TotalPhys, memory.AvailPhys);
+        memoryPercent = SystemLoad.ComputeMemoryPercent(memory.TotalPhys, memory.AvailPhys);
         return true;
     }
 

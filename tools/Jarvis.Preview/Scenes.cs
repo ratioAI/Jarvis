@@ -190,11 +190,11 @@ internal static class Scenes
         h.Show();
         var context = h.Context;
         var intro = new IntroView(isMotionReduced: false);
-        intro.SetStatus(IntroStatus.Lines(context.Pads.Pads.Count, context.Library.Games.Count, context.Vpn.Current, network: true,
+        intro.SetStatus(IntroStatus.DescribeLines(context.Pads.Pads.Count, context.Library.Games.Count, context.Vpn.Current, isNetworkUp: true,
             context.Updates.CurrentVersion.ToString()));
         string date = IntroEvening.ToString("dddd, d. MMMM yyyy", CultureInfo.GetCultureInfo("de-DE"));
-        intro.SetGreeting(Greeting.For(IntroEvening, "Alexander"), date);
-        intro.Render(new IntroTimeline(IntroCues, reduceMotion: false).At(at));
+        intro.SetGreeting(Greeting.Compose(IntroEvening, "Alexander"), date);
+        intro.Render(new IntroTimeline(IntroCues, isMotionReduced: false).ComputeFrame(at));
         h.Window.Stage.Children.Add(intro);
         PreviewHarness.Pump();
     }

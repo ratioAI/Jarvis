@@ -90,12 +90,12 @@ public sealed class Tile : Button
     };
 
     /// <summary>Gezeichnet unter der Vorlage; die Ecken liegen außerhalb der Kachel und werden deshalb nie verdeckt.</summary>
-    protected override void OnRender(DrawingContext dc)
+    protected override void OnRender(DrawingContext drawingContext)
     {
         if (!HasCorners || IsKeyboardFocused) return;
         var frame = new Rect(RenderSize);
         frame.Inflate(CornerOutset, CornerOutset);
-        dc.DrawGeometry(null, CornerPen.Value, Viewfinder.CreateCorners(frame, CornerLength));
+        drawingContext.DrawGeometry(null, CornerPen.Value, Viewfinder.CreateCorners(frame, CornerLength));
     }
 
     protected override void OnIsKeyboardFocusedChanged(DependencyPropertyChangedEventArgs e)

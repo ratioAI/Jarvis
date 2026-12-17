@@ -12,7 +12,7 @@ public static class SystemLoad
     private const double FullPercent = 100;
 
     /// <summary>Anteil der Zeit zwischen zwei Messungen, in der die Prozessoren nicht im Leerlauf waren.</summary>
-    public static double CpuPercent(CpuTimes earlier, CpuTimes later)
+    public static double ComputeCpuPercent(CpuTimes earlier, CpuTimes later)
     {
         ulong elapsed = later.Kernel - earlier.Kernel + later.User - earlier.User;
         if (elapsed == 0) return 0;
@@ -20,7 +20,7 @@ public static class SystemLoad
         return FullPercent * (elapsed - idle) / elapsed;
     }
 
-    public static double MemoryPercent(ulong total, ulong available) => FullPercent * (total - available) / total;
+    public static double ComputeMemoryPercent(ulong total, ulong available) => FullPercent * (total - available) / total;
 
     /// <summary>Ganze Prozent reichen: Nachkommastellen würden in der Leiste nur flackern.</summary>
     public static string Describe(double cpuPercent, double memoryPercent) =>

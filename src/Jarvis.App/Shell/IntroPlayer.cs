@@ -55,7 +55,7 @@ public sealed class IntroPlayer
     {
         var settings = _context.Settings.Intro;
         var now = DateTime.Now;
-        _view.SetGreeting(Greeting.For(now, settings.GreetingName), now.ToString(DateFormat, German));
+        _view.SetGreeting(Greeting.Compose(now, settings.GreetingName), now.ToString(DateFormat, German));
         _isNetworkUp = IsNetworkAvailable();
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
         ShowStatus();
@@ -172,7 +172,7 @@ public sealed class IntroPlayer
     {
         _statusReadAt = _sinceBegin.Elapsed;
         var library = _context.Library;
-        _view.SetStatus(IntroStatus.Lines(_context.Pads.Pads.Count, library.HasScanned ? library.Games.Count : null,
+        _view.SetStatus(IntroStatus.DescribeLines(_context.Pads.Pads.Count, library.HasScanned ? library.Games.Count : null,
             _context.Vpn.Current, _isNetworkUp, _context.Updates.CurrentVersion.ToString()));
     }
 
@@ -201,7 +201,7 @@ public sealed class IntroPlayer
         private readonly Stopwatch _sinceStart = Stopwatch.StartNew();
 
         public IntroFrame ReadFrame() =>
-            timeline.At(_sinceStart.Elapsed > timeline.End + MaxMusicClockLag ? timeline.End : clock());
+            timeline.ComputeFrame(_sinceStart.Elapsed > timeline.End + MaxMusicClockLag ? timeline.End : clock());
 
         public void Skip() => timeline.SkipAt(clock());
     }

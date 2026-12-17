@@ -86,9 +86,9 @@ internal sealed class RowView : StackPanel
             new DoubleAnimation(target, ScrollDuration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
 
-    private static void ChangeOpacity(UIElement element, double opacity, bool instant)
+    private static void ChangeOpacity(UIElement element, double opacity, bool isInstant)
     {
-        if (instant)
+        if (isInstant)
         {
             element.BeginAnimation(OpacityProperty, null);
             element.Opacity = opacity;

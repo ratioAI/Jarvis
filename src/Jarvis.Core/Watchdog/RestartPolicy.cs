@@ -33,7 +33,7 @@ public sealed class RestartPolicy
     }
 
     /// <summary>Der erste Start bleibt ohne Argument; alte Enden vergisst nur die Zählung der Abstürze.</summary>
-    public IReadOnlyList<string> NextStartArguments() => _hasExited ? [RestartArgument] : [];
+    public IReadOnlyList<string> GetNextStartArguments() => _hasExited ? [RestartArgument] : [];
 
     private void Forget(DateTimeOffset now)
     {

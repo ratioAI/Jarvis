@@ -49,7 +49,7 @@ public sealed class SoundSection : SettingsSection
         yield return VolumeRow();
         yield return LipSyncRow();
         yield return SettingRow.Toggle("sounds", "Klänge", () => Context.Settings.Input.UiSounds, SetUiSounds);
-        yield return SettingRow.Toggle("intro", "Intro beim Start", () => Context.Settings.Intro.Enabled, SetIntroEnabled);
+        yield return SettingRow.Toggle("intro", "Intro beim Start", () => Context.Settings.Intro.IsEnabled, SetIntroEnabled);
         yield return StartMusicRow();
         yield return MusicVolumeRow();
         if (Context.PromptText is { } prompt) yield return GreetingNameRow(prompt);
@@ -139,7 +139,7 @@ public sealed class SoundSection : SettingsSection
 
     private void SetIntroEnabled(bool isOn)
     {
-        Context.Settings.Intro.Enabled = isOn;
+        Context.Settings.Intro.IsEnabled = isOn;
         Context.SaveSettings();
     }
 

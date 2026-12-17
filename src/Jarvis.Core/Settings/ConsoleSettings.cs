@@ -139,7 +139,7 @@ public sealed class SystemSettings
 
 public sealed class IntroSettings
 {
-    public bool Enabled { get; set; } = true;
+    public bool IsEnabled { get; set; } = true;
     /// <summary>Eigene Musikdatei für das Intro; null = Intro ohne Musik, weil die Konsole kein Lied mitliefert.</summary>
     public string? MusicPath { get; set; }
     public int MusicVolumePercent { get; set; } = 80;

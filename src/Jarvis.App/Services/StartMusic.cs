@@ -16,7 +16,7 @@ namespace Jarvis.App.Services;
 public sealed class StartMusic : IDisposable
 {
     /// <summary>Kurz genug, dass Bild und Ton beieinander bleiben, lang genug gegen Aussetzer auf einem beschäftigten PC.</summary>
-    private const int OutputLatencyMs = 100;
+    private const int OutputLatencyMilliseconds = 100;
     private const int FullPercent = 100;
     /// <summary>Die Analyse liest in kleinen Stücken, damit sie nach dem Analysefenster aufhört und nicht die ganze Datei dekodiert.</summary>
     private const int AnalysisChunkFrames = 4096;
@@ -25,7 +25,7 @@ public sealed class StartMusic : IDisposable
     /// Das Ausblenden zählt dort, wo die Ausgabe liest, hörbar wird es erst eine Pufferlänge später. Ohne diese Zugabe
     /// bräche das Freigeben das letzte gepufferte Stück ab, und das Ende knackte.
     /// </summary>
-    private static readonly TimeSpan ReleaseDelay = FadeOutLength + TimeSpan.FromMilliseconds(OutputLatencyMs);
+    private static readonly TimeSpan ReleaseDelay = FadeOutLength + TimeSpan.FromMilliseconds(OutputLatencyMilliseconds);
 
     private readonly object _lock = new();
     private readonly MediaFoundationReader _reader;
@@ -114,7 +114,7 @@ public sealed class StartMusic : IDisposable
         {
             var volume = new SampleChannel(reader) { Volume = Math.Clamp(volumePercent, 0, FullPercent) / (float)FullPercent };
             var fade = new FadeInOutSampleProvider(volume);
-            output = new WasapiOut(AudioClientShareMode.Shared, OutputLatencyMs);
+            output = new WasapiOut(AudioClientShareMode.Shared, OutputLatencyMilliseconds);
             output.Init(fade.ToWaveProvider());
             var music = new StartMusic(reader, fade, output, cues, log);
             isReady = true;

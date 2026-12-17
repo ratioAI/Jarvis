@@ -99,7 +99,7 @@ public sealed class JsonFileStoreTests : IDisposable
     public void IntroSettings_Defaults()
     {
         var fresh = new ConsoleSettings();
-        Assert.True(fresh.Intro.Enabled);
+        Assert.True(fresh.Intro.IsEnabled);
         Assert.Equal(80, fresh.Intro.MusicVolumePercent);
         Assert.Null(fresh.Intro.MusicPath);
         Assert.Null(fresh.Intro.GreetingName);
@@ -114,7 +114,7 @@ public sealed class JsonFileStoreTests : IDisposable
         foreach (var path in new[] { withoutIntro, nullIntro })
         {
             var loaded = new JsonFileStore<ConsoleSettings>(path).Load();
-            Assert.True(loaded.Intro.Enabled);
+            Assert.True(loaded.Intro.IsEnabled);
             Assert.Equal(80, loaded.Intro.MusicVolumePercent);
             Assert.Null(loaded.Intro.MusicPath);
         }

@@ -127,10 +127,10 @@ public sealed class Viewfinder : FrameworkElement
         return geometry;
     }
 
-    private static void AddCorner(StreamGeometryContext figures, Point corner, double length, int dx, int dy)
+    private static void AddCorner(StreamGeometryContext figures, Point corner, double length, int directionX, int directionY)
     {
-        figures.BeginFigure(new Point(corner.X, corner.Y + dy * length), isFilled: false, isClosed: false);
+        figures.BeginFigure(new Point(corner.X, corner.Y + directionY * length), isFilled: false, isClosed: false);
         figures.LineTo(corner, isStroked: true, isSmoothJoin: true);
-        figures.LineTo(new Point(corner.X + dx * length, corner.Y), isStroked: true, isSmoothJoin: true);
+        figures.LineTo(new Point(corner.X + directionX * length, corner.Y), isStroked: true, isSmoothJoin: true);
     }
 }

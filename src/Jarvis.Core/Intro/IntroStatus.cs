@@ -11,22 +11,22 @@ public sealed record IntroStatusLine(string Label, string Value, bool IsOk);
 /// </summary>
 public static class IntroStatus
 {
-    public static IReadOnlyList<IntroStatusLine> Lines(int pads, int? games, VpnSnapshot vpn, bool network, string version) =>
+    public static IReadOnlyList<IntroStatusLine> DescribeLines(int padCount, int? gameCount, VpnSnapshot vpn, bool isNetworkUp, string version) =>
     [
-        new("Controller", pads > 0 ? $"{pads} verbunden" : "keiner verbunden", pads > 0),
-        DescribeLibrary(games),
+        new("Controller", padCount > 0 ? $"{padCount} verbunden" : "keiner verbunden", padCount > 0),
+        DescribeLibrary(gameCount),
         new("VPN", DescribeVpn(vpn), vpn.IsConnected),
-        new("Netzwerk", network ? "verbunden" : "getrennt", network),
+        new("Netzwerk", isNetworkUp ? "verbunden" : "getrennt", isNetworkUp),
         new("Version", version, true),
     ];
 
     /// <summary>Ohne Zahl lädt die Bibliothek noch. Eine leere Bibliothek gilt als Hinweis, weil dann der Startbildschirm leer bleibt.</summary>
-    private static IntroStatusLine DescribeLibrary(int? games) => games switch
+    private static IntroStatusLine DescribeLibrary(int? gameCount) => gameCount switch
     {
         null => new("Bibliothek", "wird geladen", false),
         0 => new("Bibliothek", "keine Spiele", false),
         1 => new("Bibliothek", "1 Spiel", true),
-        _ => new("Bibliothek", $"{games} Spiele", true),
+        _ => new("Bibliothek", $"{gameCount} Spiele", true),
     };
 
     private static string DescribeVpn(VpnSnapshot vpn) => vpn.State switch

@@ -67,7 +67,7 @@ public partial class App : Application
         Composition.Attach(context, window);
         // Nach einem Neustart durch den Wächter soll die Konsole sofort bedienbar sein. Die Demo fasst kein Audiogerät an,
         // und die Vorschau zeichnet das Intro in eigenen Szenen.
-        if (settings.Intro.Enabled && !isRestart && !demo) IntroPlayer.Play(context, window);
+        if (settings.Intro.IsEnabled && !isRestart && !demo) IntroPlayer.Play(context, window);
         window.Show();
         _controller.Start();
         WatchForSecondInstance(window);

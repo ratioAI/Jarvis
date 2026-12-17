@@ -8,7 +8,7 @@ public static class Greeting
     private const int EveningFromHour = 18;
 
     /// <summary>Nachts bleibt es beim Abend, weil „Gute Nacht“ ein Abschied ist und kein Gruß.</summary>
-    public static string For(DateTime now, string? name)
+    public static string Compose(DateTime now, string? name)
     {
         string greeting = now.Hour switch
         {
