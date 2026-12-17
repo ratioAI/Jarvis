@@ -2,6 +2,12 @@
 
 Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.0] – 2026-12-16
+
+### Neu
+
+- Bibliotheksprüfung für den Konsolen-PC: `Jarvis.exe --bibliothek-pruefen` schreibt `bibliothek-pruefung.txt` in den Ordner `logs` und öffnet sie. Je Launcher steht darin, welche Ordner, Dateien und Registry-Werte Jarvis gelesen hat, was fehlte und welche Spiele dabei herauskamen; abgeschaltete Quellen werden mitgeprüft. Aufruf und Konto stehen in der README unter „Bibliotheksquellen“.
+
 ## [0.1.0] – 2026-12-15
 
 Erste Version.
