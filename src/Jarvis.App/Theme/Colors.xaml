@@ -35,4 +35,14 @@
     <!-- Deckend: durchscheinende Kacheltitel hinter dem Text eines Blattes stören beim Lesen aus drei Metern. -->
     <SolidColorBrush x:Key="SheetBrush" Color="#FF161A24" />
 
+    <!-- HUD: Cyan für Ringe, Linien und Labels. Auf Tinte liegt der Kontrast bei etwa 10:1, Labels bleiben aus drei Metern lesbar. -->
+    <Color x:Key="HudCyanColor">#36C8F4</Color>
+    <SolidColorBrush x:Key="HudLineBrush" Color="#9936C8F4" />
+    <!-- Weicher Lichthof statt Weichzeichner-Effekt: ein Verlauf kostet beim Zeichnen fast nichts. -->
+    <RadialGradientBrush x:Key="HudGlowBrush">
+        <GradientStop Color="#8C36C8F4" Offset="0" />
+        <GradientStop Color="#2636C8F4" Offset="0.45" />
+        <GradientStop Color="#0036C8F4" Offset="1" />
+    </RadialGradientBrush>
+
 </ResourceDictionary>
