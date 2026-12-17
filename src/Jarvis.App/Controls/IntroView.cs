@@ -206,7 +206,7 @@ public sealed class IntroView : Canvas
         double content = Math.Clamp(1 - frame.Exit / ContentFadeShare, 0, 1);
         _backdrop.Opacity = 1 - frame.Exit;
         RenderHud(frame);
-        _flash.Opacity = frame.Flash;
+        _flash.Opacity = frame.Flash * content;
         _flashScale.ScaleX = _flashScale.ScaleY = FlashMinScale + (1 - FlashMinScale) * (1 - frame.Flash);
         _grid.Opacity = content;
         _horizontalLinesScale.ScaleX = frame.GridDraw;
@@ -380,13 +380,13 @@ public sealed class IntroView : Canvas
             width += letter.DesiredSize.Width;
         }
         double left = CenterX - width / 2;
-        double top = CenterY - CapsCenterFromTop(_letters[0].Letter);
+        double top = CenterY - MeasureCapsCenter(_letters[0].Letter);
         foreach (var (letter, offset, _) in _letters) _name.Place(letter, left + offset, top);
         return (left, top, width);
     }
 
     /// <summary>Die Großbuchstaben sollen mittig auf dem Kern sitzen, nicht die Zeilenbox mit ihrem Platz für Unterlängen.</summary>
-    private static double CapsCenterFromTop(TextBlock letter)
+    private static double MeasureCapsCenter(TextBlock letter)
     {
         var typeface = new Typeface(letter.FontFamily, letter.FontStyle, letter.FontWeight, letter.FontStretch);
         return (letter.FontFamily.Baseline - typeface.CapsHeight / 2) * letter.FontSize;
@@ -420,37 +420,37 @@ public sealed class IntroView : Canvas
         return true;
     }
 
-    private Color Tint(byte alpha) => Color.FromArgb(alpha, _cyanColor.R, _cyanColor.G, _cyanColor.B);
+    private Color TintCyan(byte alpha) => Color.FromArgb(alpha, _cyanColor.R, _cyanColor.G, _cyanColor.B);
 
     /// <summary>Weißer Lichtpunkt mit cyanfarbenem Rand, der ohne Kante in die Tinte übergeht.</summary>
     private Brush CreateCoreFill() => Freeze(new RadialGradientBrush(new GradientStopCollection
     {
         new(Colors.White, 0),
         new(_cyanColor, CoreWhiteShare),
-        new(Tint(0), 1),
+        new(TintCyan(0), 1),
     }));
 
     /// <summary>Der Blitz soll blenden, aber keine Kante zeigen, deshalb läuft er von Weiß über Cyan ins Durchsichtige.</summary>
     private Brush CreateFlashFill() => Freeze(new RadialGradientBrush(new GradientStopCollection
     {
         new(Colors.White, 0),
-        new(Tint(FlashCoreAlpha), FlashCoreShare),
-        new(Tint(FlashFalloffAlpha), FlashFalloffShare),
-        new(Tint(0), 1),
+        new(TintCyan(FlashCoreAlpha), FlashCoreShare),
+        new(TintCyan(FlashFalloffAlpha), FlashFalloffShare),
+        new(TintCyan(0), 1),
     }));
 
     /// <summary>Zur Mitte heller, an den Rändern fast weg: Das Raster soll Tiefe geben, nicht die Bühne vergittern.</summary>
     private Brush CreateGridStroke()
     {
         var center = new Point(0.5, CenterY / MainWindow.StageHeight);
-        return Freeze(new RadialGradientBrush(Tint(GridCenterAlpha), Tint(GridEdgeAlpha)) { Center = center, GradientOrigin = center });
+        return Freeze(new RadialGradientBrush(TintCyan(GridCenterAlpha), TintCyan(GridEdgeAlpha)) { Center = center, GradientOrigin = center });
     }
 
     private Brush CreateScanGlow() => Freeze(new LinearGradientBrush(new GradientStopCollection
     {
-        new(Tint(0), 0),
-        new(Tint(ScanGlowAlpha), 0.5),
-        new(Tint(0), 1),
+        new(TintCyan(0), 0),
+        new(TintCyan(ScanGlowAlpha), 0.5),
+        new(TintCyan(0), 1),
     }, new Point(0, 0), new Point(1, 0)));
 
     private Brush CreateScrimFill()

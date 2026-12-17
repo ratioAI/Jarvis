@@ -21,14 +21,19 @@ public sealed class StartMusic : IDisposable
     /// <summary>Die Analyse liest in kleinen Stücken, damit sie nach dem Analysefenster aufhört und nicht die ganze Datei dekodiert.</summary>
     private const int AnalysisChunkFrames = 4096;
     private static readonly TimeSpan FadeOutLength = TimeSpan.FromSeconds(1.5);
+    /// <summary>
+    /// Das Ausblenden zählt dort, wo die Ausgabe liest, hörbar wird es erst eine Pufferlänge später. Ohne diese Zugabe
+    /// bräche das Freigeben das letzte gepufferte Stück ab, und das Ende knackte.
+    /// </summary>
+    private static readonly TimeSpan ReleaseDelay = FadeOutLength + TimeSpan.FromMilliseconds(OutputLatencyMs);
 
     private readonly object _lock = new();
     private readonly MediaFoundationReader _reader;
     private readonly FadeInOutSampleProvider _fade;
     private readonly WasapiOut _output;
     private readonly FileLog _log;
+    private readonly IntroClock _clock = new(TimeProvider.System);
     private Timer? _releaseTimer;
-    private TimeSpan _lastPosition;
     private volatile bool _hasStopped;
     private bool _isReleased;
 
@@ -50,24 +55,21 @@ public sealed class StartMusic : IDisposable
     {
         get
         {
-            lock (_lock) return !_isReleased && _releaseTimer is null && !_hasStopped && _output.PlaybackState == PlaybackState.Playing;
+            lock (_lock) return IsOutputPlaying();
         }
     }
 
     /// <summary>
-    /// Was gerade aus dem Lautsprecher kommt, nicht wie weit die Datei gelesen ist; daran hängt die Zeitleiste des Intros.
-    /// Am Ende meldet WASAPI null, deshalb bleibt die letzte Position stehen, denn die Musik springt nie zurück.
+    /// Uhr des Intros, die nie stehen bleibt: Solange die Musik spielt, zählt, was gerade aus dem Lautsprecher kommt, nicht
+    /// wie weit die Datei gelesen ist. Ab Liedende, Gerätefehler, Ausblenden oder Freigeben zählt die Systemuhr ab der
+    /// letzten Audioposition weiter, damit das Intro sein Ende auch ohne Musik erreicht.
     /// </summary>
     public TimeSpan Position
     {
         get
         {
-            lock (_lock)
-            {
-                if (_isReleased || _hasStopped || _output.PlaybackState != PlaybackState.Playing) return _lastPosition;
-                if (TryReadPlayedTime(out var played) && played > _lastPosition) _lastPosition = played;
-                return _lastPosition;
-            }
+            lock (_lock) ReadAudioPosition();
+            return _clock.Elapsed;
         }
     }
 
@@ -91,8 +93,9 @@ public sealed class StartMusic : IDisposable
         lock (_lock)
         {
             if (_isReleased || _releaseTimer is not null) return;
+            DetachClockFromAudio();
             _fade.BeginFadeOut(FadeOutLength.TotalMilliseconds);
-            _releaseTimer = new Timer(_ => Dispose(), null, FadeOutLength, Timeout.InfiniteTimeSpan);
+            _releaseTimer = new Timer(_ => Dispose(), null, ReleaseDelay, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -101,6 +104,7 @@ public sealed class StartMusic : IDisposable
         lock (_lock)
         {
             if (_isReleased) return;
+            DetachClockFromAudio();
             _isReleased = true;
             _releaseTimer?.Dispose();
             _output.Dispose();
@@ -167,6 +171,23 @@ public sealed class StartMusic : IDisposable
         return frames;
     }
 
+    /// <summary>Nur unter der Sperre, weil das Freigeben die Ausgabe sonst mitten im Lesen schließen könnte.</summary>
+    private bool IsOutputPlaying() =>
+        !_isReleased && _releaseTimer is null && !_hasStopped && _output.PlaybackState == PlaybackState.Playing;
+
+    /// <summary>Nur unter der Sperre; nach dem Umschalten der Uhr ändert ein Wert nichts mehr.</summary>
+    private void ReadAudioPosition()
+    {
+        if (IsOutputPlaying() && TryReadPlayedTime(out var played)) _clock.TakeAudioPosition(played);
+    }
+
+    /// <summary>Liest die Audioposition ein letztes Mal, damit die Uhr ohne Sprung auf die Systemuhr übergeht.</summary>
+    private void DetachClockFromAudio()
+    {
+        ReadAudioPosition();
+        _clock.SwitchToSystemClock();
+    }
+
     /// <summary>Verschwindet das Gerät gerade, scheitert das Lesen; der Wiedergabe-Thread meldet das gleich selbst und beendet die Musik.</summary>
     private bool TryReadPlayedTime(out TimeSpan played)
     {
@@ -183,11 +204,13 @@ public sealed class StartMusic : IDisposable
     }
 
     /// <summary>
-    /// Läuft im Wiedergabe-Thread, auf den das Freigeben wartet; deshalb wird erst danach im Thread-Pool freigegeben.
-    /// So enden auch ein fertig gespieltes Lied und ein Gerätefehler ohne liegengebliebene Datei.
+    /// Läuft im Wiedergabe-Thread, auf den das Freigeben unter der Sperre wartet; deshalb wird erst danach im Thread-Pool
+    /// freigegeben, und sofort schaltet nur die Uhr mit ihrer eigenen Sperre um. So enden auch ein fertig gespieltes Lied
+    /// und ein Gerätefehler ohne liegengebliebene Datei, und das Intro läuft trotzdem weiter.
     /// </summary>
     private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
     {
+        _clock.SwitchToSystemClock();
         _hasStopped = true;
         if (e.Exception is { } error) _log.Write($"Startmusik abgebrochen: {error.Message}");
         ThreadPool.QueueUserWorkItem(_ => Dispose());
