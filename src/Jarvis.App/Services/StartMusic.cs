@@ -50,15 +50,6 @@ public sealed class StartMusic : IDisposable
     /// <summary>Einzähler und erster Einsatz aus den ersten Sekunden der Datei.</summary>
     public MusicCues Cues { get; }
 
-    /// <summary>Läuft die Musik noch? Nach dem Ende des Liedes, einem Gerätefehler oder dem Ausblenden nicht mehr.</summary>
-    public bool IsPlaying
-    {
-        get
-        {
-            lock (_lock) return IsOutputPlaying();
-        }
-    }
-
     /// <summary>
     /// Uhr des Intros, die nie stehen bleibt: Solange die Musik spielt, zählt, was gerade aus dem Lautsprecher kommt, nicht
     /// wie weit die Datei gelesen ist. Ab Liedende, Gerätefehler, hängender Ausgabe, Ausblenden oder Freigeben zählt die
