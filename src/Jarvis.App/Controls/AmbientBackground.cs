@@ -34,8 +34,12 @@ public sealed class AmbientBackground : Grid
         Children.Add(Glow(Color.FromArgb(AccentGlowAlpha, accent.R, accent.G, accent.B), new Point(0.08, 0.0), 0.75));
         Children.Add(Glow(Color.FromArgb(0x1A, 0x19, 0xC3, 0xA6), new Point(0.95, 1.0), 0.65));
         Children.Add(_tint);
-        Children.Add(_back);
-        Children.Add(_front);
+        // Zwischengespeichert rechnet WPF den Weichzeichner nur neu, wenn Bild oder Deckkraft sich ändern, und nicht bei
+        // jedem Frame, in dem darüber etwas läuft wie die Scanlinie des Startbildschirms.
+        var images = new Grid { CacheMode = new BitmapCache() };
+        images.Children.Add(_back);
+        images.Children.Add(_front);
+        Children.Add(images);
         // Unten dunkler, damit Reihen und Hinweise auf jedem Bild lesbar bleiben.
         Children.Add(new Border
         {
