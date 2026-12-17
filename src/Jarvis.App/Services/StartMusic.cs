@@ -1,0 +1,195 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Jarvis.Core.Diagnostics;
+using Jarvis.Core.Intro;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+
+namespace Jarvis.App.Services;
+
+/// <summary>
+/// Spielt die Startmusik des Intros und kennt ihre Einsätze. Die Datei wird zweimal geöffnet, damit die Analyse des
+/// Anfangs die Wiedergabe nicht vorspult. Abspielen, Position und Ausblenden dürfen aus jedem Thread kommen.
+/// </summary>
+public sealed class StartMusic : IDisposable
+{
+    /// <summary>Kurz genug, dass Bild und Ton beieinander bleiben, lang genug gegen Aussetzer auf einem beschäftigten PC.</summary>
+    private const int OutputLatencyMs = 100;
+    private const int FullPercent = 100;
+    /// <summary>Die Analyse liest in kleinen Stücken, damit sie nach dem Analysefenster aufhört und nicht die ganze Datei dekodiert.</summary>
+    private const int AnalysisChunkFrames = 4096;
+    private static readonly TimeSpan FadeOutLength = TimeSpan.FromSeconds(1.5);
+
+    private readonly object _lock = new();
+    private readonly MediaFoundationReader _reader;
+    private readonly FadeInOutSampleProvider _fade;
+    private readonly WasapiOut _output;
+    private readonly FileLog _log;
+    private Timer? _releaseTimer;
+    private TimeSpan _lastPosition;
+    private volatile bool _hasStopped;
+    private bool _isReleased;
+
+    private StartMusic(MediaFoundationReader reader, FadeInOutSampleProvider fade, WasapiOut output, MusicCues cues, FileLog log)
+    {
+        _reader = reader;
+        _fade = fade;
+        _output = output;
+        _log = log;
+        Cues = cues;
+        _output.PlaybackStopped += OnPlaybackStopped;
+    }
+
+    /// <summary>Einzähler und erster Einsatz aus den ersten Sekunden der Datei.</summary>
+    public MusicCues Cues { get; }
+
+    /// <summary>Läuft die Musik noch? Nach dem Ende des Liedes, einem Gerätefehler oder dem Ausblenden nicht mehr.</summary>
+    public bool IsPlaying
+    {
+        get
+        {
+            lock (_lock) return !_isReleased && _releaseTimer is null && !_hasStopped && _output.PlaybackState == PlaybackState.Playing;
+        }
+    }
+
+    /// <summary>
+    /// Was gerade aus dem Lautsprecher kommt, nicht wie weit die Datei gelesen ist; daran hängt die Zeitleiste des Intros.
+    /// Am Ende meldet WASAPI null, deshalb bleibt die letzte Position stehen, denn die Musik springt nie zurück.
+    /// </summary>
+    public TimeSpan Position
+    {
+        get
+        {
+            lock (_lock)
+            {
+                if (_isReleased || _hasStopped || _output.PlaybackState != PlaybackState.Playing) return _lastPosition;
+                if (TryReadPlayedTime(out var played) && played > _lastPosition) _lastPosition = played;
+                return _lastPosition;
+            }
+        }
+    }
+
+    /// <summary>Liest den Anfang der Datei, erkennt die Einsätze und bereitet die Wiedergabe vor; jeder erwartbare Fehler ergibt null.</summary>
+    public static StartMusic? TryOpen(string? path, int volumePercent, FileLog log) =>
+        StartMusicFile.TryOpen(path, file => Open(file, volumePercent, log), log);
+
+    /// <summary>Nach dem Ausblenden bleibt es still, auch wenn das Intro erst danach starten will.</summary>
+    public void Play()
+    {
+        lock (_lock)
+        {
+            if (_isReleased || _releaseTimer is not null) return;
+            _output.Play();
+        }
+    }
+
+    /// <summary>Blendet weich aus und gibt danach Gerät und Datei frei; jeder weitere Aufruf ändert nichts.</summary>
+    public void FadeOut()
+    {
+        lock (_lock)
+        {
+            if (_isReleased || _releaseTimer is not null) return;
+            _fade.BeginFadeOut(FadeOutLength.TotalMilliseconds);
+            _releaseTimer = new Timer(_ => Dispose(), null, FadeOutLength, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_isReleased) return;
+            _isReleased = true;
+            _releaseTimer?.Dispose();
+            _output.Dispose();
+            _reader.Dispose();
+        }
+    }
+
+    /// <summary>Scheitert ein Schritt, werden Gerät und Datei freigegeben, bevor der Fehler ins Protokoll geht.</summary>
+    private static StartMusic Open(string path, int volumePercent, FileLog log)
+    {
+        var cues = AnalyzeStart(path);
+        var reader = new MediaFoundationReader(path);
+        WasapiOut? output = null;
+        bool isReady = false;
+        try
+        {
+            var volume = new SampleChannel(reader) { Volume = Math.Clamp(volumePercent, 0, FullPercent) / (float)FullPercent };
+            var fade = new FadeInOutSampleProvider(volume);
+            output = new WasapiOut(AudioClientShareMode.Shared, OutputLatencyMs);
+            output.Init(fade.ToWaveProvider());
+            var music = new StartMusic(reader, fade, output, cues, log);
+            isReady = true;
+            return music;
+        }
+        finally
+        {
+            if (!isReady)
+            {
+                output?.Dispose();
+                reader.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Die Erkennung braucht einen Kanal; Einsätze kommen in allen Kanälen gleichzeitig, deshalb reicht der Mittelwert.</summary>
+    private static MusicCues AnalyzeStart(string path)
+    {
+        using var reader = new MediaFoundationReader(path);
+        var samples = new SampleChannel(reader);
+        int channels = samples.WaveFormat.Channels;
+        int sampleRate = samples.WaveFormat.SampleRate;
+        var mono = new float[(int)(MusicCues.AnalysisWindow.Ticks * sampleRate / TimeSpan.TicksPerSecond)];
+        var chunk = new float[AnalysisChunkFrames * channels];
+        int filled = 0;
+        while (filled < mono.Length)
+        {
+            int wanted = Math.Min(AnalysisChunkFrames, mono.Length - filled) * channels;
+            int read = samples.Read(chunk, 0, wanted);
+            if (read == 0) break;
+            filled += MixToMono(chunk.AsSpan(0, read), channels, mono.AsSpan(filled));
+        }
+        return MusicCues.Analyze(mono.AsSpan(0, filled), sampleRate);
+    }
+
+    private static int MixToMono(ReadOnlySpan<float> interleaved, int channels, Span<float> mono)
+    {
+        int frames = interleaved.Length / channels;
+        for (int frame = 0; frame < frames; frame++)
+        {
+            float sum = 0;
+            for (int channel = 0; channel < channels; channel++) sum += interleaved[frame * channels + channel];
+            mono[frame] = sum / channels;
+        }
+        return frames;
+    }
+
+    /// <summary>Verschwindet das Gerät gerade, scheitert das Lesen; der Wiedergabe-Thread meldet das gleich selbst und beendet die Musik.</summary>
+    private bool TryReadPlayedTime(out TimeSpan played)
+    {
+        try
+        {
+            played = TimeSpan.FromSeconds((double)_output.GetPosition() / _output.OutputWaveFormat.AverageBytesPerSecond);
+            return true;
+        }
+        catch (COMException)
+        {
+            played = TimeSpan.Zero;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Läuft im Wiedergabe-Thread, auf den das Freigeben wartet; deshalb wird erst danach im Thread-Pool freigegeben.
+    /// So enden auch ein fertig gespieltes Lied und ein Gerätefehler ohne liegengebliebene Datei.
+    /// </summary>
+    private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        _hasStopped = true;
+        if (e.Exception is { } error) _log.Write($"Startmusik abgebrochen: {error.Message}");
+        ThreadPool.QueueUserWorkItem(_ => Dispose());
+    }
+}
