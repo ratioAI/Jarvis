@@ -105,7 +105,7 @@ Nach dem Anmelden spielt Jarvis ein kurzes Intro über dem Startbildschirm: Ring
 - **Takt:** Jarvis sucht in den ersten 20 Sekunden der Datei den ersten lauten Schlag und zündet das Intro genau darauf. Leise Schläge davor laufen als Einzähler mit. Ohne Datei oder ohne Schlag in den ersten 8 Sekunden zündet es nach 1,2 Sekunden.
 - **Dauer:** etwa 6,5 Sekunden ab dem Schlag. A, B oder Home überspringen; andere Tasten wirken während des Intros nicht.
 - **Musik danach:** Sie läuft auf dem Startbildschirm weiter und blendet aus, sobald ein Spiel, Streaming, der Browser, der Desktop-Modus oder Ein/Aus startet.
-- **Einstellungen → Ton:** „Intro beim Start“, „Startmusik“ (MP3, M4A, WAV, WMA, AAC oder FLAC; B im Dateidialog fragt, ob die Musik entfernt werden soll), „Musiklautstärke“ (gilt ab dem nächsten Start) und „Name für die Begrüßung“.
+- **Einstellungen → Ton:** „Intro beim Start“, „Startmusik“ (MP3, M4A, WAV, WMA, AAC oder FLAC; wer den Dateidialog ohne Auswahl verlässt, also mit B in der Laufwerksliste, wird gefragt, ob die bisherige Musik entfernt werden soll), „Musiklautstärke“ (gilt ab dem nächsten Start) und „Name für die Begrüßung“.
 - Startet der Wächter die Konsole neu, kommt kein Intro.
 - Fehlt die Datei, ist sie beschädigt oder kopiergeschützt oder gibt es kein Audiogerät, läuft das Intro still. Der Grund steht in `logs\konsole.log`.
 
