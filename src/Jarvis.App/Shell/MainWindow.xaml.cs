@@ -18,8 +18,17 @@ public partial class MainWindow : Window, INavigator
 {
     public const double StageWidth = 1920;
     public const double StageHeight = 1080;
+    /// <summary>
+    /// Gemeinsame Flucht von Leisten, Startseite und Intro, damit die Ringe des Intros genau im Uhrring der Leiste landen.
+    /// MainWindow.xaml setzt denselben Wert für die Leisten und muss bei einer Änderung mitgehen.
+    /// </summary>
+    public const double StageMargin = 96;
     private static readonly TimeSpan PageTransition = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(3);
+    /// <summary>Feste Uhrzeit der Demo; mit Sekunden, damit Vorschaubilder den Sekundenbogen der Uhr zeigen.</summary>
+    private static readonly TimeSpan DemoTimeOfDay = new(21, 47, 38);
+    private const double DemoCpuPercent = 12;
+    private const double DemoMemoryPercent = 41;
 
     private readonly ConsoleContext _context;
     private readonly Stack<ConsolePage> _pages = new();
@@ -52,7 +61,11 @@ public partial class MainWindow : Window, INavigator
         context.Vpn.Changed += () => Dispatcher.BeginInvoke(() => TopBar.ShowVpn(context.Vpn.Current));
         TopBar.ShowPads(context.Pads.Pads);
         TopBar.ShowVpn(context.Vpn.Current);
-        if (context.IsDemo) TopBar.FixedTime = DateTime.Today.AddHours(21).AddMinutes(47);
+        if (context.IsDemo)
+        {
+            TopBar.FixedTime = DateTime.Today + DemoTimeOfDay;
+            TopBar.FixedLoad = (DemoCpuPercent, DemoMemoryPercent);
+        }
     }
 
     public ConsolePage? CurrentPage => _pages.Count > 0 ? _pages.Peek() : null;
@@ -130,6 +143,36 @@ public partial class MainWindow : Window, INavigator
     }
 
     public void SetAmbient(string? imagePath, string? seed) => Ambient.Show(imagePath, seed);
+
+    /// <summary>
+    /// Der Startbildschirm baut sich unter dem Intro schon auf. WPF zeichnet auch unter dessen deckendem Grund jeden Frame
+    /// mit, deshalb bleiben Hintergrund und Sucher mit ihren Weichzeichnern verborgen, bis das Intro durchscheint.
+    /// </summary>
+    public void ShowIntro(UIElement intro)
+    {
+        IntroLayer.Children.Add(intro);
+        IntroLayer.Visibility = Visibility.Visible;
+        SetBlurredLayersVisibility(Visibility.Hidden);
+    }
+
+    /// <summary>Ab dem Übergang des Intros ist der Startbildschirm zu sehen.</summary>
+    public void RevealStageUnderIntro() => SetBlurredLayersVisibility(Visibility.Visible);
+
+    /// <summary>Gibt dem Startbildschirm den Fokus zurück, den ihm das Fenster beim Aktivieren unter dem Intro nehmen kann.</summary>
+    public void HideIntro()
+    {
+        IntroLayer.Children.Clear();
+        IntroLayer.Visibility = Visibility.Collapsed;
+        RevealStageUnderIntro();
+        if (_sheet is null) CurrentPage?.OnShown();
+    }
+
+    /// <summary>Verborgen statt eingeklappt, damit das Layout bleibt und der Sucher seinem Ziel weiter folgt.</summary>
+    private void SetBlurredLayersVisibility(Visibility visibility)
+    {
+        Ambient.Visibility = visibility;
+        Finder.Visibility = visibility;
+    }
 
     private bool IsNativeContentVisible => NativeHost.Children.OfType<UIElement>().Any(c => c.Visibility == Visibility.Visible);
 

@@ -3,13 +3,14 @@ using System.Collections.Generic;
 using System.Windows;
 using Jarvis.App.Services;
 using Jarvis.Core.Input;
+using Jarvis.Core.Intro;
 using Jarvis.Core.Sound;
 
 namespace Jarvis.App.Shell;
 
 /// <summary>
-/// Verteilt Aktionen: Home immer an das Overlay, sonst an das oberste modale Element (Overlay, Tastatur),
-/// dann an das Blatt oder die Seite. Läuft ein Spiel im Vordergrund, zählt nur Home.
+/// Verteilt Aktionen: während des Intros nur an das Intro, Home sonst immer an das Overlay, sonst an das oberste modale
+/// Element (Overlay, Tastatur), dann an das Blatt oder die Seite. Läuft ein Spiel im Vordergrund, zählt nur Home.
 /// </summary>
 public sealed class InputRouter
 {
@@ -27,6 +28,9 @@ public sealed class InputRouter
     /// <summary>Jede Eingabe, auch eine ignorierte; für Leerlauf und Bildschirm-aus.</summary>
     public event Action? AnyInput;
 
+    /// <summary>Hält Eingaben vom Startbildschirm fern, solange das Intro darüber liegt.</summary>
+    public IntroGate Intro { get; } = new();
+
     /// <summary>Oberstes modales Element, das gerade die Eingaben bekommt; null = Seite oder Blatt.</summary>
     public IActionHandler? TopModal => _modal.Count > 0 ? _modal[^1] : null;
 
@@ -41,6 +45,7 @@ public sealed class InputRouter
     public void Dispatch(UiAction action)
     {
         AnyInput?.Invoke();
+        if (Intro.TryConsume(action)) return;
         if (action == UiAction.Home)
         {
             _context.HomePressed();

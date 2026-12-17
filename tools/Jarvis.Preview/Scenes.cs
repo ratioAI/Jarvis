@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using Jarvis.App.Controls;
 using Jarvis.App.Overlay;
 using Jarvis.App.Pages;
 using Jarvis.App.Services;
 using Jarvis.App.Services.Demo;
 using Jarvis.Core.Input;
+using Jarvis.Core.Intro;
 using Jarvis.Core.Vpn;
 
 namespace Jarvis.Preview;
@@ -16,11 +19,22 @@ namespace Jarvis.Preview;
 internal static class Scenes
 {
     private static readonly TimeSpan RunningFor = TimeSpan.FromMinutes(83);
+    /// <summary>Vier Schläge Einzähler und dann der Einsatz, wie bei vielen Rocksongs; die Vorschau hat keine Musik.</summary>
+    private static readonly MusicCues IntroCues = new(
+        [TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(1000), TimeSpan.FromMilliseconds(1500), TimeSpan.FromMilliseconds(2000)],
+        TimeSpan.FromMilliseconds(2500));
+    /// <summary>Fester Abend, damit Begrüßung und Datum auf jedem Vorschaubild gleich sind.</summary>
+    private static readonly DateTime IntroEvening = new(2026, 12, 17, 21, 47, 0);
 
     public static readonly IReadOnlyDictionary<string, Action<PreviewHarness>> All =
         new Dictionary<string, Action<PreviewHarness>>(StringComparer.OrdinalIgnoreCase)
         {
             ["start"] = h => h.Show(),
+            ["intro-einzaehler"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(2200)),
+            ["intro-zuendung"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(2800)),
+            ["intro-systeme"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(4600)),
+            ["intro-name"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(7300)),
+            ["intro-uebergang"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(8400)),
             ["start-reihe"] = h =>
             {
                 h.Show();
@@ -131,6 +145,14 @@ internal static class Scenes
                 PreviewHarness.Pump();
             },
             ["einstellungen-ton"] = h => OpenSettings(h, SettingsArea.Sound),
+            ["einstellungen-intro"] = h =>
+            {
+                // Mit gewählter Musik und Namen, damit die Zeilen des Intros Werte zeigen; die Datei muss dafür nicht existieren.
+                var intro = h.Context.Settings.Intro;
+                intro.MusicPath = Path.Combine(LibraryModule.DemoFolder(h.Context.Paths), "Startmusik.mp3");
+                intro.GreetingName = "Alexander";
+                OpenSettings(h, SettingsArea.Sound);
+            },
             ["einstellungen-bild"] = h => OpenSettings(h, SettingsArea.Display),
             ["einstellungen-controller"] = h => OpenSettings(h, SettingsArea.Controller),
             ["einstellungen-netzwerk"] = h => OpenSettings(h, SettingsArea.Network),
@@ -156,6 +178,24 @@ internal static class Scenes
                 h.Press(UiAction.Down, UiAction.Down, UiAction.Down, UiAction.Down, UiAction.Confirm);
             },
         };
+
+    /// <summary>
+    /// Das Intro über dem Startbildschirm, so wie es <paramref name="at"/> nach dem Start der Musik aussieht. Die
+    /// Systemzeilen kommen aus den Demo-Diensten, damit das Bild zeigt, was die Konsole wirklich meldet.
+    /// </summary>
+    private static void ShowIntro(PreviewHarness h, TimeSpan at)
+    {
+        h.Show();
+        var context = h.Context;
+        var intro = new IntroView(isMotionReduced: false);
+        intro.SetStatus(IntroStatus.DescribeLines(context.Pads.Pads.Count, context.Library.Games.Count, context.Vpn.Current, isNetworkUp: true,
+            context.Updates.CurrentVersion.ToString()));
+        string date = IntroEvening.ToString("dddd, d. MMMM yyyy", CultureInfo.GetCultureInfo("de-DE"));
+        intro.SetGreeting(Greeting.Compose(IntroEvening, "Alexander"), date);
+        intro.Render(new IntroTimeline(IntroCues, isMotionReduced: false).ComputeFrame(at));
+        h.Window.Stage.Children.Add(intro);
+        PreviewHarness.Pump();
+    }
 
     private static void OpenLibrary(PreviewHarness h)
     {

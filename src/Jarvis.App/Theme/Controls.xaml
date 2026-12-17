@@ -95,6 +95,11 @@
         <Setter Property="Padding" Value="16,0" />
     </Style>
 
+    <!-- Chip der oberen Leiste: cyanfarbener Rahmen wie die übrigen HUD-Linien, die Fläche bleibt für den Text dunkel. -->
+    <Style x:Key="Chip.Hud" TargetType="Border" BasedOn="{StaticResource Chip}">
+        <Setter Property="BorderBrush" Value="{StaticResource HudFrameBrush}" />
+    </Style>
+
     <!-- Großer Knopf in Blättern und Dialogen: Fokus füllt ihn mit Akzentfarbe statt Klammern. -->
     <Style x:Key="PillButton" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />

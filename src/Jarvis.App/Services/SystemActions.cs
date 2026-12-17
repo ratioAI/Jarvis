@@ -38,8 +38,10 @@ public sealed class SystemActions
 
     public void NextTrack() => PressMediaKey(InputSender.VK_MEDIA_NEXT_TRACK);
 
+    /// <summary>Jede Wahl im Ein/Aus-Menü verlässt den Startbildschirm oder schaltet das Bild ab; die Startmusik endet dann mit.</summary>
     public void Run(PowerChoice choice)
     {
+        _context.FadeOutStartMusic();
         switch (choice)
         {
             case PowerChoice.ScreenOff:

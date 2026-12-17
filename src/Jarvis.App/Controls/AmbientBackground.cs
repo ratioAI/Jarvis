@@ -20,6 +20,7 @@ public sealed class AmbientBackground : Grid
     public static readonly Duration FadeDuration = TimeSpan.FromMilliseconds(300);
     /// <summary>Kleines Bild reicht: Es wird ohnehin unscharf, und das spart Speicher und Zeit.</summary>
     private const int DecodeWidth = 480;
+    private const byte AccentGlowAlpha = 0x2E;
 
     private readonly Image _front = CreateLayer();
     private readonly Image _back = CreateLayer();
@@ -29,11 +30,16 @@ public sealed class AmbientBackground : Grid
     public AmbientBackground()
     {
         SetResourceReference(BackgroundProperty, "InkBrush");
-        Children.Add(Glow(Color.FromArgb(0x2E, 0x5B, 0x5F, 0xEF), new Point(0.08, 0.0), 0.75));
+        var accent = (Color)Application.Current.FindResource("AccentDeepColor");
+        Children.Add(Glow(accent.WithAlpha(AccentGlowAlpha), new Point(0.08, 0.0), 0.75));
         Children.Add(Glow(Color.FromArgb(0x1A, 0x19, 0xC3, 0xA6), new Point(0.95, 1.0), 0.65));
         Children.Add(_tint);
-        Children.Add(_back);
-        Children.Add(_front);
+        // Zwischengespeichert rechnet WPF den Weichzeichner nur neu, wenn Bild oder Deckkraft sich ändern, und nicht bei
+        // jedem Frame, in dem darüber etwas läuft wie die Scanlinie des Startbildschirms.
+        var images = new Grid { CacheMode = new BitmapCache() };
+        images.Children.Add(_back);
+        images.Children.Add(_front);
+        Children.Add(images);
         // Unten dunkler, damit Reihen und Hinweise auf jedem Bild lesbar bleiben.
         Children.Add(new Border
         {

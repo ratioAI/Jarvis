@@ -90,13 +90,28 @@ Von Hand bleibt danach:
 
 Links stehen die Bereiche Ton, Bild, Controller, Netzwerk, VPN, Bibliothek und System, rechts ihre Zeilen. Rechts oder A wechselt in die Zeilen, B zurück zu den Bereichen, L/R springen zum vorigen oder nächsten Bereich. Bei `◀ Wert ▶` ändern links/rechts den Wert, ein Schalter wechselt mit A, `›` öffnet oder startet etwas. Steht ein ⓘ hinter der Bezeichnung, zeigt − die Erklärung.
 
-- **Ton:** Ausgabegerät (wird Windows-Standard für alle Rollen), Lautstärke (A schaltet stumm), Lippensynchron-Verzögerung über Equalizer APO, Klänge der Oberfläche.
+- **Ton:** Ausgabegerät (wird Windows-Standard für alle Rollen), Lautstärke (A schaltet stumm), Lippensynchron-Verzögerung über Equalizer APO, Klänge der Oberfläche, Intro und Startmusik.
 - **Bild:** Auflösung und Bildrate werden erst mit A angewendet. Danach fragt die Konsole „Behalten?“; ohne Antwort ist nach 15 Sekunden der alte Modus zurück. Gespeichert wird der neue Modus erst mit „Ja“.
 - **Controller:** A/B tauschen, Joy-Cons zusammen oder getrennt, verbundene Controller mit Akkustand, neue Controller per Bluetooth koppeln (Y sucht neu).
 - **Netzwerk:** WLANs in Reichweite; A verbindet, bei gesicherten Netzen nach dem Passwort. Ein leeres Passwort nimmt ein gespeichertes Profil.
 - **VPN:** Land für Browser und obere Leiste, Status, Tunnel, IP und der Kill-Switch von Ratio VPN (Ausschalten nur nach Rückfrage).
 - **Bibliothek:** Quellen an/aus, neu scannen, Spiel hinzufügen, SteamGridDB-Schlüssel, Pfade zu Ratio Launcher und Medienordner.
 - **System:** Version und Updates, Desktop-Modus, Handy-Tastatur, Bildschirm aus nach 5 bis 60 Minuten oder nie, Steam beim Start.
+
+## Intro und Startmusik
+
+Nach dem Anmelden spielt Jarvis ein kurzes Intro über dem Startbildschirm: Ringe zünden, ein Raster baut sich auf, die Zeilen zu Controllern, Bibliothek, VPN, Netzwerk und Version laufen ein, dann folgen Schriftzug und Begrüßung. Ein Lied bringt Jarvis nicht mit; die Musik ist eine eigene Datei.
+
+- **Takt:** Jarvis sucht in den ersten 20 Sekunden der Datei den ersten lauten Schlag und zündet das Intro genau darauf. Leise Schläge davor laufen als Einzähler mit. Ohne Datei oder ohne Schlag in den ersten 8 Sekunden zündet es nach 1,2 Sekunden.
+- **Dauer:** etwa 6,5 Sekunden ab dem Schlag. A, B oder Home überspringen; andere Tasten wirken während des Intros nicht.
+- **Musik danach:** Sie läuft auf dem Startbildschirm weiter und blendet aus, sobald ein Spiel, Streaming, der Browser, der Desktop-Modus oder Ein/Aus startet.
+- **Einstellungen → Ton:**
+  - „Intro beim Start“ schaltet das Intro ab oder an.
+  - „Startmusik“ nimmt MP3, M4A, WAV, WMA, AAC oder FLAC. Wer den Dateidialog ohne Auswahl verlässt (B in der Laufwerksliste), wird gefragt, ob die bisherige Musik entfernt werden soll.
+  - „Musiklautstärke“ gilt ab dem nächsten Start.
+  - „Name für die Begrüßung“ ist optional; leer grüßt Jarvis nur nach Tageszeit.
+- Startet der Wächter die Konsole neu, kommt kein Intro.
+- Fehlt die Datei, ist sie beschädigt oder kopiergeschützt oder gibt es kein Audiogerät, läuft das Intro still. Der Grund steht in `logs\konsole.log`.
 
 ## Bibliotheksquellen
 
@@ -200,7 +215,7 @@ Danach auf GitHub ein Release mit dem Tag `vX.Y.Z` anlegen, nicht als Vorabversi
 
 - Beim Anmelden spielt er ein geladenes Update ein.
 - Er startet Steam mit `-silent` (abschaltbar) und die Autostart-Programme aus den Einstellungen, weil es ohne Explorer keinen Autostart gibt.
-- Er startet die Konsole und nach jedem Ende eine Sekunde später neu. Endet sie mehr als fünfmal in zwei Minuten, wartet er 30 Sekunden.
+- Er startet die Konsole und nach jedem Ende eine Sekunde später neu, dann ohne Intro. Endet sie mehr als fünfmal in zwei Minuten, wartet er 30 Sekunden.
 - Läuft schon eine Konsole, etwa über die Verknüpfung im Desktop-Modus gestartet, übernimmt er sie, statt eine zweite zu starten.
 - Lässt sich die Konsole dreimal in Folge nicht starten oder endet sie dreimal in den ersten zehn Sekunden, holt er nach einem Update die alte Version zurück. Sonst öffnet er einmal den Explorer mit Taskleiste und Startmenü, damit der PC bedienbar bleibt.
 - Endet die Konsole mitten im Wechsel in den Desktop-Modus, stellt er den Shell-Wert wieder auf sich.

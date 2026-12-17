@@ -96,6 +96,31 @@ public sealed class JsonFileStoreTests : IDisposable
     }
 
     [Fact]
+    public void IntroSettings_Defaults()
+    {
+        var fresh = new ConsoleSettings();
+        Assert.True(fresh.Intro.IsEnabled);
+        Assert.Equal(80, fresh.Intro.MusicVolumePercent);
+        Assert.Null(fresh.Intro.MusicPath);
+        Assert.Null(fresh.Intro.GreetingName);
+
+        // Ältere Dateien kennen den Bereich nicht, und von Hand gelöscht steht er auf null; beides darf nicht abstürzen.
+        Directory.CreateDirectory(_dir);
+        var withoutIntro = Path.Combine(_dir, "ohne-intro.json");
+        File.WriteAllText(withoutIntro, "{ \"vpn\": { \"country\": \"NL\" } }");
+        var nullIntro = Path.Combine(_dir, "intro-null.json");
+        File.WriteAllText(nullIntro, "{ \"intro\": null }");
+
+        foreach (var path in new[] { withoutIntro, nullIntro })
+        {
+            var loaded = new JsonFileStore<ConsoleSettings>(path).Load();
+            Assert.True(loaded.Intro.IsEnabled);
+            Assert.Equal(80, loaded.Intro.MusicVolumePercent);
+            Assert.Null(loaded.Intro.MusicPath);
+        }
+    }
+
+    [Fact]
     public void JsonFileStore_SaveLeavesNoTempFile()
     {
         var path = Path.Combine(_dir, "settings.json");

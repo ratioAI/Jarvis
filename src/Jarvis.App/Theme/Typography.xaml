@@ -5,6 +5,8 @@
     <FontFamily x:Key="UiFont">Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <!-- Für HUD-Zahlen und -Labels: Bahnschrift ist in Windows enthalten und bleibt auch in Großbuchstaben schmal und klar. -->
+    <FontFamily x:Key="HudFont">Bahnschrift, Segoe UI Variable Display</FontFamily>
 
     <Style x:Key="Text.Base" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
@@ -44,6 +46,24 @@
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="18" />
         <Setter Property="Foreground" Value="{StaticResource TextDimBrush}" />
+    </Style>
+
+    <!-- Kleinste Schrift der Bühne; Cyan auf Tinte trägt sie auch aus drei Metern. -->
+    <Style x:Key="Text.HudLabel" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+        <Setter Property="FontFamily" Value="{StaticResource HudFont}" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground">
+            <Setter.Value>
+                <SolidColorBrush Color="{StaticResource HudCyanColor}" />
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Text.HudWordmark" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+        <Setter Property="FontFamily" Value="{StaticResource HudFont}" />
+        <Setter Property="FontSize" Value="150" />
+        <Setter Property="FontWeight" Value="Light" />
     </Style>
 
     <Style x:Key="Text.Icon" TargetType="TextBlock">

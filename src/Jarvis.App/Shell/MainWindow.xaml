@@ -23,6 +23,8 @@
                 <Canvas IsHitTestVisible="False">
                     <c:Viewfinder x:Name="Finder" Width="1920" Height="1080" />
                 </Canvas>
+                <!-- Über dem Sucher, sonst stünden seine Klammern auf dem schwarzen Intro. Der durchsichtige Grund fängt Mausklicks ab, die sonst den Startbildschirm darunter träfen. -->
+                <Grid x:Name="IntroLayer" Background="Transparent" Visibility="Collapsed" />
             </Grid>
         </Viewbox>
         <!-- HWND-Inhalte (WebView2) lassen sich nicht skalieren und liegen deshalb außerhalb der Viewbox. -->

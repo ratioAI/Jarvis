@@ -16,6 +16,7 @@ public sealed class ConsoleSettings : IJsonOnDeserialized
     public StreamingSettings Streaming { get; set; } = new();
     public PowerSettings Power { get; set; } = new();
     public SystemSettings System { get; set; } = new();
+    public IntroSettings Intro { get; set; } = new();
 
     /// <summary>Ein von Hand auf null gesetzter Bereich bekommt seine Standardwerte, statt jeden Start abstürzen zu lassen.</summary>
     void IJsonOnDeserialized.OnDeserialized()
@@ -29,6 +30,7 @@ public sealed class ConsoleSettings : IJsonOnDeserialized
         Streaming ??= new();
         Power ??= new();
         System ??= new();
+        Intro ??= new();
     }
 }
 
@@ -133,4 +135,14 @@ public sealed class SystemSettings
     /// <summary>Kommando für Screenshots statt der Game Bar, z. B. für °rec; leer = Game Bar.</summary>
     public string? ScreenshotCommand { get; set; }
     public string? ClipCommand { get; set; }
+}
+
+public sealed class IntroSettings
+{
+    public bool IsEnabled { get; set; } = true;
+    /// <summary>Eigene Musikdatei für das Intro; null = Intro ohne Musik, weil die Konsole kein Lied mitliefert.</summary>
+    public string? MusicPath { get; set; }
+    public int MusicVolumePercent { get; set; } = 80;
+    /// <summary>Name hinter der Begrüßung; leer = nur die Tageszeit.</summary>
+    public string? GreetingName { get; set; }
 }

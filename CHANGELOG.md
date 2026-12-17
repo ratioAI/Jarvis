@@ -2,6 +2,18 @@
 
 Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
+## [Unreleased]
+
+### Neu
+
+- Intro nach dem Anmelden: Ringe, Raster, Systemzeilen, Schriftzug und Begrüßung nach Tageszeit. Mit eigener Musikdatei zündet es auf dem ersten lauten Schlag, die leisen Schläge davor laufen als Einzähler mit. A, B oder Home überspringen. Einstellbar unter Einstellungen → Ton; nach einem Neustart durch den Wächter kommt kein Intro.
+- Die Startmusik läuft auf dem Startbildschirm weiter und blendet beim Start eines Spiels, von Streaming, Browser, Desktop-Modus oder Ein/Aus aus.
+
+### Geändert
+
+- Akzentfarbe überall Cyan statt Indigo, auch in den Einstellungen, an den Schaltern und auf der Handy-Tastatur.
+- Startbildschirm und obere Leiste im HUD-Look: feines Raster mit Scanlinie im Hintergrund, Reihentitel mit Linie, Ecken an den Kacheln. Die Leiste zeigt CPU- und RAM-Last, Uhrzeit mit Sekundenring und Datum.
+
 ## [0.2.0] – 2026-12-16
 
 ### Neu

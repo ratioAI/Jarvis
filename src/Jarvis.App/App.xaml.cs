@@ -11,6 +11,7 @@ using Jarvis.App.Shell;
 using Jarvis.App.Windows;
 using Jarvis.Core.Diagnostics;
 using Jarvis.Core.Settings;
+using Jarvis.Core.Watchdog;
 
 namespace Jarvis.App;
 
@@ -47,6 +48,7 @@ public partial class App : Application
 
         bool demo = e.Args.Contains("--demo");
         bool windowed = e.Args.Contains("--fenster");
+        bool isRestart = e.Args.Contains(RestartPolicy.RestartArgument);
         var paths = AppPaths.ForCurrentUser();
         paths.EnsureCreated();
         var log = new FileLog(Path.Combine(paths.LogsDirectory, LogFileName));
@@ -63,6 +65,9 @@ public partial class App : Application
         var window = new MainWindow(context, windowed);
         MainWindow = window;
         Composition.Attach(context, window);
+        // Nach einem Neustart durch den Wächter soll die Konsole sofort bedienbar sein. Die Demo fasst kein Audiogerät an,
+        // und die Vorschau zeichnet das Intro in eigenen Szenen.
+        if (settings.Intro.IsEnabled && !isRestart && !demo) IntroPlayer.Play(context, window);
         window.Show();
         _controller.Start();
         WatchForSecondInstance(window);

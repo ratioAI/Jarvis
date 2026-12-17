@@ -44,6 +44,35 @@ public class RestartPolicyTests
     }
 
     [Fact]
+    public void Restart_FirstStartHasNoArgument()
+    {
+        var policy = new RestartPolicy();
+
+        Assert.Empty(policy.GetNextStartArguments());
+    }
+
+    [Fact]
+    public void Restart_LaterStartsAreMarked()
+    {
+        var policy = new RestartPolicy();
+        policy.RecordExit(Start);
+
+        Assert.Equal([RestartPolicy.RestartArgument], policy.GetNextStartArguments());
+        Assert.Equal("--neustart", RestartPolicy.RestartArgument);
+    }
+
+    [Fact]
+    public void Restart_StaysMarkedAfterQuietPeriod()
+    {
+        var policy = new RestartPolicy();
+        policy.RecordExit(Start);
+        // Die Zählung der Abstürze vergisst alte Enden; ein Neustart bleibt es trotzdem.
+        policy.NextDelay(Start + RestartPolicy.Window + TimeSpan.FromMinutes(1));
+
+        Assert.Equal([RestartPolicy.RestartArgument], policy.GetNextStartArguments());
+    }
+
+    [Fact]
     public void Restart_SpreadOutExitsNeverBackOff()
     {
         var policy = new RestartPolicy();

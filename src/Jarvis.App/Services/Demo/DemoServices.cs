@@ -60,6 +60,9 @@ public sealed class DemoLibrary : ILibrary
 
     public IReadOnlyList<GameEntry> Games { get; }
 
+    /// <summary>Die Demo kennt ihre Spiele von Anfang an.</summary>
+    public bool HasScanned => true;
+
     public event Action? Changed;
 
     public GameUserData DataFor(string gameId) => _data.TryGetValue(gameId, out var data) ? data : new GameUserData();

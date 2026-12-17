@@ -14,12 +14,12 @@ using Jarvis.Core.Input;
 namespace Jarvis.App.Pages.Home;
 
 /// <summary>
-/// Startbildschirm: oben die Hauptfläche mit Titel und Metadaten der gewählten Kachel, darunter Reihen.
-/// Die aktive Reihe rastet immer auf derselben Höhe ein; X öffnet Optionen, Y die Suche, + das Ein/Aus-Menü.
+/// Startbildschirm: oben die Hauptfläche mit Titel und Metadaten der gewählten Kachel, darunter Reihen, dahinter die
+/// HUD-Kulisse. Die aktive Reihe rastet immer auf derselben Höhe ein; X öffnet Optionen, Y die Suche, + das Ein/Aus-Menü.
 /// </summary>
 public sealed class HomePage : ConsolePage
 {
-    public const double SideMargin = 96;
+    public const double SideMargin = MainWindow.StageMargin;
     public const double HeroTop = 190;
     /// <summary>Oberkante der aktiven Reihe; darüber bleibt Platz für die Vergrößerung der fokussierten Kachel.</summary>
     public const double RowsTop = 548;
@@ -42,6 +42,7 @@ public sealed class HomePage : ConsolePage
     public HomePage(ConsoleContext context) : base(context)
     {
         var root = new Canvas();
+        root.Children.Add(new HudBackdrop(hasScanLine: !context.ReduceMotion));
         _heroTitle.SetResourceReference(StyleProperty, "Text.Hero");
         _heroTitle.MaxWidth = 1200;
         _heroMeta.SetResourceReference(StyleProperty, "Text.Body");

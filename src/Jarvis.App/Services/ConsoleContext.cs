@@ -85,6 +85,9 @@ public sealed class ConsoleContext
     /// <summary>Wird beim Druck auf Home gerufen (vom Overlay-Modul gesetzt).</summary>
     public Action HomePressed { get; set; } = () => { };
 
+    /// <summary>Blendet die Startmusik aus, sobald etwas anderes den Ton braucht (vom Intro gesetzt); mehrfach rufen ist harmlos.</summary>
+    public Action FadeOutStartMusic { get; set; } = () => { };
+
     public INavigator Navigator { get; set; } = null!;
     public InputRouter Input { get; set; } = null!;
 
