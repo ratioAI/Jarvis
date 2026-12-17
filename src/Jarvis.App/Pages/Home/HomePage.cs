@@ -19,7 +19,7 @@ namespace Jarvis.App.Pages.Home;
 /// </summary>
 public sealed class HomePage : ConsolePage
 {
-    public const double SideMargin = 96;
+    public const double SideMargin = MainWindow.StageMargin;
     public const double HeroTop = 190;
     /// <summary>Oberkante der aktiven Reihe; darüber bleibt Platz für die Vergrößerung der fokussierten Kachel.</summary>
     public const double RowsTop = 548;

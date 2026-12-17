@@ -15,9 +15,6 @@ namespace Jarvis.App.Controls;
 /// </summary>
 public sealed class HudBackdrop : Canvas
 {
-    private const double GridSpacing = 80;
-    /// <summary>Wie das Raster des Intros durch dessen Mitte, damit die Linien beim Übergang nicht springen.</summary>
-    private const double GridOriginY = 520;
     private const double GridThickness = 1;
     private const double GridOpacity = 0.06;
 
@@ -57,17 +54,18 @@ public sealed class HudBackdrop : Canvas
         _scanShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-ScanHeight, MainWindow.StageHeight, ScanDuration));
     }
 
+    /// <summary>Teilung und Lage kommen vom Raster des Intros, damit die Linien beim Übergang nicht springen.</summary>
     private static Path CreateGrid(Color cyan)
     {
         var lines = new StreamGeometry();
         using (var drawing = lines.Open())
         {
-            for (double x = 0; x <= MainWindow.StageWidth; x += GridSpacing)
+            for (double x = IntroView.CenterX % IntroView.GridSpacing; x <= MainWindow.StageWidth; x += IntroView.GridSpacing)
             {
                 drawing.BeginFigure(new Point(x, 0), isFilled: false, isClosed: false);
                 drawing.LineTo(new Point(x, MainWindow.StageHeight), isStroked: true, isSmoothJoin: false);
             }
-            for (double y = GridOriginY % GridSpacing; y <= MainWindow.StageHeight; y += GridSpacing)
+            for (double y = IntroView.CenterY % IntroView.GridSpacing; y <= MainWindow.StageHeight; y += IntroView.GridSpacing)
             {
                 drawing.BeginFigure(new Point(0, y), isFilled: false, isClosed: false);
                 drawing.LineTo(new Point(MainWindow.StageWidth, y), isStroked: true, isSmoothJoin: false);

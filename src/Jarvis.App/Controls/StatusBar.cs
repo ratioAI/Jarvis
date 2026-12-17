@@ -30,11 +30,15 @@ public sealed class StatusBar : Grid
     private const string TimeFormat = "HH:mm";
     private const string DateFormat = "ddd d. MMM";
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-    private static readonly TimeSpan ClockInterval = TimeSpan.FromSeconds(1);
+    /// <summary>
+    /// Kürzer als eine Sekunde, weil der DispatcherTimer mit jedem Tick etwas nachgeht und bei genau einer Sekunde ab und
+    /// zu eine Sekunde überspringt. Der Uhrring zeichnet trotzdem nur beim Sekundenwechsel neu.
+    /// </summary>
+    private static readonly TimeSpan ClockInterval = TimeSpan.FromMilliseconds(250);
     /// <summary>Seltener als die Uhr: Die Last schwankt ständig, und eine zappelnde Zahl liest sich aus drei Metern schlecht.</summary>
     private static readonly TimeSpan LoadInterval = TimeSpan.FromSeconds(2);
 
-    private readonly PadChips _pads = new() { VerticalAlignment = VerticalAlignment.Center, ChipStyleKey = "Chip.Hud" };
+    private readonly PadChips _pads = new() { VerticalAlignment = VerticalAlignment.Center, IsHudStyle = true };
     private readonly Border _vpnChip;
     private readonly TextBlock _vpnShield;
     private readonly Image _vpnFlag = new() { Width = 28, Height = 21, Margin = new Thickness(10, 0, 0, 0), Stretch = Stretch.Uniform };

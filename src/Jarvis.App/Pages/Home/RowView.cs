@@ -9,6 +9,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Jarvis.App.Controls;
 using Jarvis.App.Services;
+using Jarvis.App.Shell;
 
 namespace Jarvis.App.Pages.Home;
 
@@ -20,7 +21,7 @@ internal sealed class RowView : StackPanel
 {
     public const double TileGap = 24;
     public const int FreeSlots = 3;
-    public const double VisibleWidth = 1920 - 2 * 96;
+    public const double VisibleWidth = MainWindow.StageWidth - 2 * HomePage.SideMargin;
     private const double HeaderGap = 18;
     private const string NumberFormat = "00";
     private const string NumberSeparator = "  ";

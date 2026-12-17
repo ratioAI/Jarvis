@@ -16,9 +16,9 @@ namespace Jarvis.App.Controls;
 /// </summary>
 public sealed class IntroView : Canvas
 {
-    private const double CenterX = MainWindow.StageWidth / 2;
+    public const double CenterX = MainWindow.StageWidth / 2;
     /// <summary>Etwas über der Mitte, damit Begrüßung und Datum unter dem Schriftzug Platz haben.</summary>
-    private const double CenterY = 520;
+    public const double CenterY = 520;
     private const double FullTurnDegrees = 360;
 
     private const double CountInRadius = 150;
@@ -50,7 +50,7 @@ public sealed class IntroView : Canvas
     private const byte FlashCoreAlpha = 0xB3;
     private const byte FlashFalloffAlpha = 0x33;
 
-    private const double GridSpacing = 80;
+    public const double GridSpacing = 80;
     private const double GridThickness = 1;
     private const byte GridCenterAlpha = 0x4D;
     private const byte GridEdgeAlpha = 0x0D;
@@ -58,17 +58,15 @@ public sealed class IntroView : Canvas
     /// <summary>Die Ringe treten hinter den Schriftzug zurück, ohne zu verschwinden.</summary>
     private const double RingsDimAtName = 0.55;
     private const double ExitScale = 0.12;
-    /// <summary>Seitenrand der oberen Leiste, wie MainWindow.xaml ihn setzt.</summary>
-    private const double TopBarInset = 96;
     /// <summary>Mitte des Uhrrings ganz rechts in der oberen Leiste; dorthin ziehen sich die Ringe beim Übergang zusammen.</summary>
-    private const double ClockX = MainWindow.StageWidth - TopBarInset - ClockRing.Diameter / 2;
+    private const double ClockX = MainWindow.StageWidth - MainWindow.StageMargin - ClockRing.Diameter / 2;
     private const double ClockY = 64;
     /// <summary>Texte und Raster sind nach diesem Anteil des Übergangs weg, damit nur die Ringe zur Uhr fliegen.</summary>
     private const double ContentFadeShare = 0.5;
     /// <summary>Die Ringe verblassen erst am Ende des Flugs, sonst käme an der Uhr nichts an.</summary>
     private const double RingsFadeStart = 0.6;
 
-    private const double SystemsLeft = 96;
+    private const double SystemsLeft = MainWindow.StageMargin;
     private const double SystemsTop = 372;
     private const double RowSpacing = 64;
     private const double DotSize = 10;

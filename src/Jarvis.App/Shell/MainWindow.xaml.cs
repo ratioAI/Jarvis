@@ -18,6 +18,11 @@ public partial class MainWindow : Window, INavigator
 {
     public const double StageWidth = 1920;
     public const double StageHeight = 1080;
+    /// <summary>
+    /// Gemeinsame Flucht von Leisten, Startseite und Intro, damit die Ringe des Intros genau im Uhrring der Leiste landen.
+    /// MainWindow.xaml setzt denselben Wert für die Leisten und muss bei einer Änderung mitgehen.
+    /// </summary>
+    public const double StageMargin = 96;
     private static readonly TimeSpan PageTransition = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(3);
     /// <summary>Feste Uhrzeit der Demo; mit Sekunden, damit Vorschaubilder den Sekundenbogen der Uhr zeigen.</summary>
