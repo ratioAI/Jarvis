@@ -119,7 +119,8 @@ public sealed class IntroTimeline
     }
 
     /// <summary>
-    /// Springt in kurzer Zeit an den Übergang. Ein Überspringen, das später enden würde als das Intro, ändert nichts.
+    /// Ein Überspringen, das später enden würde als das Intro, ändert nichts; sonst verlängerte ein Druck kurz vor
+    /// Schluss das Intro.
     /// </summary>
     public void SkipAt(TimeSpan time)
     {

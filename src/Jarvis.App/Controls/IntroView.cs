@@ -176,8 +176,8 @@ public sealed class IntroView : Canvas
     }
 
     /// <summary>
-    /// Übernimmt die Systemzeilen. Darf in jedem Frame kommen: Unveränderte Zeilen kosten nur einen Vergleich, und eine
-    /// fertig geladene Bibliothek springt sofort auf ihren Wert.
+    /// Darf in jedem Frame kommen: Unveränderte Zeilen kosten nur einen Vergleich, und eine fertig geladene Bibliothek
+    /// springt sofort auf ihren Wert.
     /// </summary>
     public void SetStatus(IReadOnlyList<IntroStatusLine> lines)
     {
@@ -251,7 +251,6 @@ public sealed class IntroView : Canvas
         for (int i = 0; i < _ticks.Count; i++) _ticks[i].Opacity = i < lit ? 1 : UnlitTickOpacity;
     }
 
-    /// <summary>Schreibmaschine über alle Zeilen: Jedes Zeichen braucht gleich lang, eine Zeile beginnt nach der vorigen.</summary>
     private void RenderSystems(double reveal, double opacity)
     {
         _systems.Opacity = opacity;
@@ -271,7 +270,7 @@ public sealed class IntroView : Canvas
         _scanShift.X = _nameLeft + frame.ScanLine * _nameWidth;
     }
 
-    /// <summary>Von unten nach oben: Lichthof, Einzähler-Ring, Ringe, Kern; die Striche des Einzählers kommen beim ersten Frame dazu.</summary>
+    /// <summary>Der Lichthof liegt zuunterst, damit er die Ringe von hinten anstrahlt, statt sie zu verschleiern.</summary>
     private void BuildHud()
     {
         _hud.RenderTransform = new TransformGroup { Children = { _hudScale, _hudShift } };
@@ -408,7 +407,7 @@ public sealed class IntroView : Canvas
         return true;
     }
 
-    /// <summary>Weißer Lichtpunkt mit cyanfarbenem Rand, der ohne Kante in die Tinte übergeht.</summary>
+    /// <summary>Der Rand läuft ins Durchsichtige aus, damit der Kern wie Licht wirkt und nicht wie eine Scheibe.</summary>
     private Brush CreateCoreFill() => Freeze(new RadialGradientBrush(new GradientStopCollection
     {
         new(Colors.White, 0),
@@ -494,7 +493,6 @@ public sealed class IntroView : Canvas
             else _dot.SetResourceReference(Shape.FillProperty, "AmberBrush");
         }
 
-        /// <summary>Zeigt so viele Zeichen, wie das Budget erlaubt, und gibt den Rest an die nächste Zeile weiter.</summary>
         public int Reveal(int budget)
         {
             int label = Math.Min(budget, _fullLabel.Length);

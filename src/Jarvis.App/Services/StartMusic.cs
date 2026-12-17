@@ -64,7 +64,7 @@ public sealed class StartMusic : IDisposable
         }
     }
 
-    /// <summary>Liest den Anfang der Datei, erkennt die Einsätze und bereitet die Wiedergabe vor; jeder erwartbare Fehler ergibt null.</summary>
+    /// <summary>Jeder erwartbare Fehler ergibt null, weil das Intro dann still läuft, statt den Start der Konsole zu kosten.</summary>
     public static StartMusic? TryOpen(string? path, int volumePercent, FileLog log) =>
         StartMusicFile.TryOpen(path, file => Open(file, volumePercent, log), log);
 
@@ -78,7 +78,10 @@ public sealed class StartMusic : IDisposable
         }
     }
 
-    /// <summary>Blendet weich aus und gibt danach Gerät und Datei frei; jeder weitere Aufruf ändert nichts.</summary>
+    /// <summary>
+    /// Gibt danach Gerät und Datei frei, weil die Konsole sie sonst bis zum Beenden hielte. Nur der erste Aufruf zählt,
+    /// sonst spränge die Lautstärke bei jedem weiteren Start zurück.
+    /// </summary>
     public void FadeOut()
     {
         lock (_lock)

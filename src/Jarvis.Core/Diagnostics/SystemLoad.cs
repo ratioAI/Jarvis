@@ -11,7 +11,6 @@ public static class SystemLoad
 {
     private const double FullPercent = 100;
 
-    /// <summary>Anteil der Zeit zwischen zwei Messungen, in der die Prozessoren nicht im Leerlauf waren.</summary>
     public static double ComputeCpuPercent(CpuTimes earlier, CpuTimes later)
     {
         ulong elapsed = later.Kernel - earlier.Kernel + later.User - earlier.User;

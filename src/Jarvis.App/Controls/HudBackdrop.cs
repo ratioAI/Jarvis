@@ -64,7 +64,6 @@ public sealed class HudBackdrop : Canvas
         return new Path { Data = lines, Stroke = stroke, StrokeThickness = GridThickness };
     }
 
-    /// <summary>Von durchsichtig über den schwachen Schweif zur hellen Linie an der Unterkante.</summary>
     private static Brush CreateScanFill(Color cyan)
     {
         double coreStart = ScanTrailHeight / ScanHeight;

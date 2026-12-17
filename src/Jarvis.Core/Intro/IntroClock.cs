@@ -64,7 +64,7 @@ public sealed class IntroClock
         }
     }
 
-    /// <summary>Ab jetzt zählt die Systemuhr ab der letzten Audioposition weiter; spätere Aufrufe ändern nichts.</summary>
+    /// <summary>Spätere Aufrufe ändern nichts, weil Ausblenden, Liedende und Freigeben nacheinander kommen und der erste Moment zählt.</summary>
     public void SwitchToSystemClock()
     {
         lock (_lock) _switchedAt ??= _time.GetTimestamp();
