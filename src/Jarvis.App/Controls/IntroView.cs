@@ -107,6 +107,7 @@ public sealed class IntroView : Canvas
         new(Radius: 340, Thickness: 6, TurnFactor: -0.2, IsFaint: false, ArcsAndGaps: [14, 76, 6, 94, 14, 76, 6, 74]),
     ];
 
+    private readonly bool _isMotionReduced;
     private readonly Color _cyanColor;
     private readonly SolidColorBrush _cyan;
     private readonly Rectangle _backdrop = new() { Width = MainWindow.StageWidth, Height = MainWindow.StageHeight };
@@ -138,8 +139,10 @@ public sealed class IntroView : Canvas
     private readonly TextBlock _date;
     private int _statusChars;
 
-    public IntroView()
+    /// <param name="isMotionReduced">Bei „Bewegung reduzieren“ fliegen die Ringe nicht zur Uhr, sie verblassen mit dem Grund.</param>
+    public IntroView(bool isMotionReduced)
     {
+        _isMotionReduced = isMotionReduced;
         Width = MainWindow.StageWidth;
         Height = MainWindow.StageHeight;
         ClipToBounds = true;
@@ -218,12 +221,12 @@ public sealed class IntroView : Canvas
 
     private void RenderHud(IntroFrame frame)
     {
-        _hudScale.ScaleX = _hudScale.ScaleY = 1 - (1 - ExitScale) * frame.Exit;
-        _hudShift.X = (ClockX - CenterX) * frame.Exit;
-        _hudShift.Y = (ClockY - CenterY) * frame.Exit;
-        double flight = Math.Clamp((1 - frame.Exit) / (1 - RingsFadeStart), 0, 1);
+        double flight = _isMotionReduced ? 0 : frame.Exit;
+        _hudScale.ScaleX = _hudScale.ScaleY = 1 - (1 - ExitScale) * flight;
+        _hudShift.X = (ClockX - CenterX) * flight;
+        _hudShift.Y = (ClockY - CenterY) * flight;
         // Beim Übergang kommen die Ringe wieder nach vorn, weil sie dann allein zur Uhr fliegen.
-        _hud.Opacity = flight * (1 - RingsDimAtName * frame.NameReveal * (1 - frame.Exit));
+        _hud.Opacity = ComputeHudFade(frame.Exit) * (1 - RingsDimAtName * frame.NameReveal * (1 - flight));
 
         RenderCountIn(frame.CountInLit, frame.CountInTotal);
         _core.Opacity = frame.CoreGlow * (1 - CoreDimAtName * frame.NameReveal);
@@ -237,6 +240,10 @@ public sealed class IntroView : Canvas
             ring.Turn.Angle = frame.RingTurn * FullTurnDegrees * ring.TurnFactor;
         }
     }
+
+    /// <summary>Fliegende Ringe verblassen erst am Ende des Flugs, sonst käme an der Uhr nichts an; stehende gehen mit dem Grund.</summary>
+    private double ComputeHudFade(double exit) =>
+        _isMotionReduced ? 1 - exit : Math.Clamp((1 - exit) / (1 - RingsFadeStart), 0, 1);
 
     /// <summary>Die Zahl der Striche steht erst mit den Einsätzen der Musik fest; neu gebaut wird nur, wenn sie sich ändert.</summary>
     private void RenderCountIn(int lit, int total)

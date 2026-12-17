@@ -189,7 +189,7 @@ internal static class Scenes
     {
         h.Show();
         var context = h.Context;
-        var intro = new IntroView();
+        var intro = new IntroView(isMotionReduced: false);
         intro.SetStatus(IntroStatus.Lines(context.Pads.Pads.Count, context.Library.Games.Count, context.Vpn.Current, network: true,
             context.Updates.CurrentVersion.ToString()));
         string date = IntroEvening.ToString("dddd, d. MMMM yyyy", CultureInfo.GetCultureInfo("de-DE"));

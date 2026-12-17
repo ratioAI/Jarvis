@@ -33,7 +33,7 @@ public sealed class IntroPlayer
 
     private readonly ConsoleContext _context;
     private readonly MainWindow _window;
-    private readonly IntroView _view = new();
+    private readonly IntroView _view;
     private readonly Stopwatch _sinceBegin = Stopwatch.StartNew();
     private ClockedTimeline? _timeline;
     private StartMusic? _music;
@@ -45,6 +45,7 @@ public sealed class IntroPlayer
     {
         _context = context;
         _window = window;
+        _view = new IntroView(context.ReduceMotion);
     }
 
     /// <summary>Muss vor dem ersten Zeigen des Fensters kommen, damit der Startbildschirm nie ohne Intro aufblitzt.</summary>
