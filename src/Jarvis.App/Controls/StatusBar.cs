@@ -37,6 +37,8 @@ public sealed class StatusBar : Grid
     private static readonly TimeSpan ClockInterval = TimeSpan.FromMilliseconds(250);
     /// <summary>Seltener als die Uhr: Die Last schwankt ständig, und eine zappelnde Zahl liest sich aus drei Metern schlecht.</summary>
     private static readonly TimeSpan LoadInterval = TimeSpan.FromSeconds(2);
+    /// <summary>Mit diesem Wert ist die Anzeige der Last am breitesten; so viel Platz hält die Leiste ihr frei.</summary>
+    private const double MaxLoadPercent = 100;
 
     private readonly PadChips _pads = new() { VerticalAlignment = VerticalAlignment.Center, IsHudStyle = true };
     private readonly Border _vpnChip;
@@ -70,6 +72,9 @@ public sealed class StatusBar : Grid
 
         _load.Margin = new Thickness(ItemGap, 0, 0, 0);
         Typography.SetNumeralAlignment(_load, FontNumeralAlignment.Tabular);
+        // Feste Breite, sonst rückten VPN und Controller bei jedem Sprung von 9 auf 10 % zur Seite.
+        _load.Width = MeasureWidestLoad();
+        _load.TextAlignment = TextAlignment.Right;
         _time.Margin = new Thickness(ItemGap, 0, 0, 0);
         _time.SetResourceReference(TextBlock.FontFamilyProperty, "HudFont");
         Typography.SetNumeralAlignment(_time, FontNumeralAlignment.Tabular);
@@ -143,6 +148,19 @@ public sealed class StatusBar : Grid
             return;
         }
         if (_loadReader.TryRead(out double cpu, out double memory)) _load.Text = SystemLoad.Describe(cpu, memory);
+    }
+
+    /// <summary>Aufgerundet, weil die Bühne Layout-Rundung nutzt und ein halbes Pixel zu wenig das letzte Zeichen abschnitte.</summary>
+    private static double MeasureWidestLoad()
+    {
+        var probe = new TextBlock
+        {
+            Text = SystemLoad.Describe(MaxLoadPercent, MaxLoadPercent),
+            Style = (Style)Application.Current.FindResource("Text.HudLabel"),
+        };
+        Typography.SetNumeralAlignment(probe, FontNumeralAlignment.Tabular);
+        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Ceiling(probe.DesiredSize.Width);
     }
 
     private static StackPanel CreateWordmark()
