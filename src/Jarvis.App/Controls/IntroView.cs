@@ -233,8 +233,12 @@ public sealed class IntroView : Canvas
         _haloScale.ScaleX = _haloScale.ScaleY = HaloMinScale + (1 - HaloMinScale) * frame.CoreGlow;
         _coreRing.Opacity = frame.RingsDraw;
         _coreRingScale.ScaleX = _coreRingScale.ScaleY = 1 + CoreBloom * frame.Flash;
+        // Ganz verschoben lässt das Strichmuster an der Naht der Ellipse noch ein Pixel stehen, deshalb sind die Ringe
+        // vor dem Zünden verborgen.
+        var ringVisibility = frame.RingsDraw > 0 ? Visibility.Visible : Visibility.Hidden;
         foreach (var ring in _rings)
         {
+            ring.Shape.Visibility = ringVisibility;
             ring.Shape.StrokeDashOffset = (1 - frame.RingsDraw) * ring.DrawLength;
             ring.Turn.Angle = frame.RingTurn * FullTurnDegrees * ring.TurnFactor;
         }
