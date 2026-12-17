@@ -54,23 +54,10 @@ public sealed class HudBackdrop : Canvas
         _scanShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-ScanHeight, MainWindow.StageHeight, ScanDuration));
     }
 
-    /// <summary>Teilung und Lage kommen vom Raster des Intros, damit die Linien beim Übergang nicht springen.</summary>
+    /// <summary>Eine Geometrie für beide Richtungen, damit sich die Kreuzungen des halb durchsichtigen Strichs nicht aufhellen.</summary>
     private static Path CreateGrid(Color cyan)
     {
-        var lines = new StreamGeometry();
-        using (var drawing = lines.Open())
-        {
-            for (double x = IntroView.CenterX % IntroView.GridSpacing; x <= MainWindow.StageWidth; x += IntroView.GridSpacing)
-            {
-                drawing.BeginFigure(new Point(x, 0), isFilled: false, isClosed: false);
-                drawing.LineTo(new Point(x, MainWindow.StageHeight), isStroked: true, isSmoothJoin: false);
-            }
-            for (double y = IntroView.CenterY % IntroView.GridSpacing; y <= MainWindow.StageHeight; y += IntroView.GridSpacing)
-            {
-                drawing.BeginFigure(new Point(0, y), isFilled: false, isClosed: false);
-                drawing.LineTo(new Point(MainWindow.StageWidth, y), isStroked: true, isSmoothJoin: false);
-            }
-        }
+        var lines = new GeometryGroup { Children = { HudGrid.CreateLines(Orientation.Vertical), HudGrid.CreateLines(Orientation.Horizontal) } };
         lines.Freeze();
         var stroke = new SolidColorBrush(cyan) { Opacity = GridOpacity };
         stroke.Freeze();
@@ -83,14 +70,12 @@ public sealed class HudBackdrop : Canvas
         double coreStart = ScanTrailHeight / ScanHeight;
         var fill = new LinearGradientBrush(new GradientStopCollection
         {
-            new(CreateTint(cyan, 0), 0),
-            new(CreateTint(cyan, ScanTrailAlpha), coreStart),
-            new(CreateTint(cyan, ScanCoreAlpha), coreStart),
-            new(CreateTint(cyan, ScanCoreAlpha), 1),
+            new(cyan.WithAlpha(0), 0),
+            new(cyan.WithAlpha(ScanTrailAlpha), coreStart),
+            new(cyan.WithAlpha(ScanCoreAlpha), coreStart),
+            new(cyan.WithAlpha(ScanCoreAlpha), 1),
         }, new Point(0, 0), new Point(0, 1));
         fill.Freeze();
         return fill;
     }
-
-    private static Color CreateTint(Color color, byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
 }

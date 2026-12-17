@@ -50,7 +50,6 @@ public sealed class IntroView : Canvas
     private const byte FlashCoreAlpha = 0xB3;
     private const byte FlashFalloffAlpha = 0x33;
 
-    public const double GridSpacing = 80;
     private const double GridThickness = 1;
     private const byte GridCenterAlpha = 0x4D;
     private const byte GridEdgeAlpha = 0x0D;
@@ -315,27 +314,9 @@ public sealed class IntroView : Canvas
     /// <summary>Die Linien laufen von der Mitte zu den Rändern, deshalb skalieren beide Scharen um den Mittelpunkt.</summary>
     private void BuildGrid()
     {
-        var vertical = new StreamGeometry();
-        using (var lines = vertical.Open())
-        {
-            for (double x = CenterX % GridSpacing; x <= MainWindow.StageWidth; x += GridSpacing)
-            {
-                lines.BeginFigure(new Point(x, 0), isFilled: false, isClosed: false);
-                lines.LineTo(new Point(x, MainWindow.StageHeight), isStroked: true, isSmoothJoin: false);
-            }
-        }
-        var horizontal = new StreamGeometry();
-        using (var lines = horizontal.Open())
-        {
-            for (double y = CenterY % GridSpacing; y <= MainWindow.StageHeight; y += GridSpacing)
-            {
-                lines.BeginFigure(new Point(0, y), isFilled: false, isClosed: false);
-                lines.LineTo(new Point(MainWindow.StageWidth, y), isStroked: true, isSmoothJoin: false);
-            }
-        }
-        vertical.Freeze();
-        horizontal.Freeze();
         var stroke = CreateGridStroke();
+        var vertical = HudGrid.CreateLines(Orientation.Vertical);
+        var horizontal = HudGrid.CreateLines(Orientation.Horizontal);
         _grid.Children.Add(new Path { Data = vertical, Stroke = stroke, StrokeThickness = GridThickness, RenderTransform = _verticalLinesScale });
         _grid.Children.Add(new Path { Data = horizontal, Stroke = stroke, StrokeThickness = GridThickness, RenderTransform = _horizontalLinesScale });
     }
@@ -427,43 +408,41 @@ public sealed class IntroView : Canvas
         return true;
     }
 
-    private Color TintCyan(byte alpha) => Color.FromArgb(alpha, _cyanColor.R, _cyanColor.G, _cyanColor.B);
-
     /// <summary>Weißer Lichtpunkt mit cyanfarbenem Rand, der ohne Kante in die Tinte übergeht.</summary>
     private Brush CreateCoreFill() => Freeze(new RadialGradientBrush(new GradientStopCollection
     {
         new(Colors.White, 0),
         new(_cyanColor, CoreWhiteShare),
-        new(TintCyan(0), 1),
+        new(_cyanColor.WithAlpha(0), 1),
     }));
 
     /// <summary>Der Blitz soll blenden, aber keine Kante zeigen, deshalb läuft er von Weiß über Cyan ins Durchsichtige.</summary>
     private Brush CreateFlashFill() => Freeze(new RadialGradientBrush(new GradientStopCollection
     {
         new(Colors.White, 0),
-        new(TintCyan(FlashCoreAlpha), FlashCoreShare),
-        new(TintCyan(FlashFalloffAlpha), FlashFalloffShare),
-        new(TintCyan(0), 1),
+        new(_cyanColor.WithAlpha(FlashCoreAlpha), FlashCoreShare),
+        new(_cyanColor.WithAlpha(FlashFalloffAlpha), FlashFalloffShare),
+        new(_cyanColor.WithAlpha(0), 1),
     }));
 
     /// <summary>Zur Mitte heller, an den Rändern fast weg: Das Raster soll Tiefe geben, nicht die Bühne vergittern.</summary>
     private Brush CreateGridStroke()
     {
         var center = new Point(0.5, CenterY / MainWindow.StageHeight);
-        return Freeze(new RadialGradientBrush(TintCyan(GridCenterAlpha), TintCyan(GridEdgeAlpha)) { Center = center, GradientOrigin = center });
+        return Freeze(new RadialGradientBrush(_cyanColor.WithAlpha(GridCenterAlpha), _cyanColor.WithAlpha(GridEdgeAlpha)) { Center = center, GradientOrigin = center });
     }
 
     private Brush CreateScanGlow() => Freeze(new LinearGradientBrush(new GradientStopCollection
     {
-        new(TintCyan(0), 0),
-        new(TintCyan(ScanGlowAlpha), 0.5),
-        new(TintCyan(0), 1),
+        new(_cyanColor.WithAlpha(0), 0),
+        new(_cyanColor.WithAlpha(ScanGlowAlpha), 0.5),
+        new(_cyanColor.WithAlpha(0), 1),
     }, new Point(0, 0), new Point(1, 0)));
 
     private Brush CreateScrimFill()
     {
         var ink = (Color)Application.Current.FindResource("InkColor");
-        return Freeze(new RadialGradientBrush(Color.FromArgb(ScrimAlpha, ink.R, ink.G, ink.B), Color.FromArgb(0, ink.R, ink.G, ink.B)));
+        return Freeze(new RadialGradientBrush(ink.WithAlpha(ScrimAlpha), ink.WithAlpha(0)));
     }
 
     private static Brush Freeze(Brush brush)
