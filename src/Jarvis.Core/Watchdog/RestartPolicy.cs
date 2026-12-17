@@ -9,7 +9,7 @@ public sealed class RestartPolicy
     public const int MaxQuickExits = 5;
     /// <summary>
     /// Kennzeichnet jeden Start nach dem ersten. Die Konsole zeigt dann kein Intro, weil sie nach einem Absturz oder
-    /// Update schnell wieder bedienbar sein soll.
+    /// dem Zurückholen der alten Version schnell wieder bedienbar sein soll.
     /// </summary>
     public const string RestartArgument = "--neustart";
     public static readonly TimeSpan NormalDelay = TimeSpan.FromSeconds(1);
