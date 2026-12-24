@@ -194,11 +194,21 @@ internal sealed class WebViewDeck
             _environment = await CoreWebView2Environment.CreateAsync(null, folder, options);
             _context.Log.Write($"Browser: Umgebung für {country} über Proxy {port}");
         }
-        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or IOException or UnauthorizedAccessException)
+        catch (WebView2RuntimeNotFoundException ex)
         {
-            _context.Log.Write($"Browser: Umgebung startet nicht: {ex.Message}");
-            _context.Navigator.ShowToast("Browser startet nicht", Icons.Warning, ToastKind.Error);
+            // Windows 11 bringt WebView2 mit, unter Windows 10 kann es fehlen.
+            ReportEnvironmentFailure("Browser braucht WebView2 von Microsoft", ex);
         }
+        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException)
+        {
+            ReportEnvironmentFailure("Browser startet nicht", ex);
+        }
+    }
+
+    private void ReportEnvironmentFailure(string message, Exception ex)
+    {
+        _context.Log.Write($"Browser: Umgebung startet nicht: {ex.Message}");
+        _context.Navigator.ShowToast(message, Icons.Warning, ToastKind.Error);
     }
 
     /// <summary>Bis eine Seite zeichnet, steht dort die Wandfarbe; sonst blitzte beim Laden ein fremder Grund auf.</summary>

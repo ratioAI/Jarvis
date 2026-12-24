@@ -14,6 +14,7 @@ Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachan
 
 ### Geändert
 
+- Läuft auch unter Windows 10 ab 22H2. Fehlt dort WebView2 für den Browser, sagen es das Setup-Skript und die Konsole.
 - Neuer Hintergrund: ein weihnachtliches Katzenzimmer mit Tannenbaum, Kratzbaum, Fensterbank und Lichterketten, die sich im Holzboden spiegeln. Das dunkle Aussehen zeigt es am Abend, das helle am Tag. Auf Seiten mit viel Text ist es unscharf.
 - Warme Farben statt Indigo, auch in den Einstellungen, an den Schaltern und auf der Handy-Tastatur. In der Bedienung steht kräftige Farbe nur noch für Zustände wie „verbunden“ oder „Akku schwach“.
 - Neues Programmsymbol.

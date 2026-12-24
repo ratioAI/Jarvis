@@ -28,11 +28,12 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $StepCount = 14
-$MinimumBuild = 26200
+$MinimumBuild = 19045
 $PhoneKeyboardPort = 47800
 $FirewallRuleName = 'Jarvis Handy-Tastatur'
 $HiveMount = 'RatioKonsole'
 $AutologonUrl = 'https://live.sysinternals.com/Autologon64.exe'
+$WebView2Key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
 $RequiredFiles = @('Jarvis.exe', 'Jarvis.Watchdog.exe')
 $UsersGroupSid = 'S-1-5-32-545'
 $AdministratorsGroupSid = 'S-1-5-32-544'
@@ -181,7 +182,7 @@ function Assert-MicrosoftSigned([string]$Path) {
 function Test-WindowsBuild {
     $build = [int](Get-CimInstance -ClassName Win32_OperatingSystem).BuildNumber
     if ($build -lt $MinimumBuild) {
-        Write-Step 1 "Windows-Build $build ist älter als 25H2 ($MinimumBuild); getestet ist die Konsole nur ab 25H2."
+        Write-Step 1 "Windows-Build $build ist älter als Windows 10 22H2 ($MinimumBuild); dafür ist die Konsole nicht gebaut."
         return
     }
     Write-Step 1 "Windows-Build $build passt."
@@ -476,6 +477,14 @@ function Enable-RatioVpnBackground {
     Write-Step 13 'Ratio VPN läuft ab dem nächsten Systemstart im Hintergrund, Jarvis ist erlaubt.'
 }
 
+# Windows 11 bringt WebView2 mit, Windows 10 nicht immer. Nur die Installation für alle Konten zählt, weil die Konsole
+# in einem eigenen Konto läuft.
+function Test-WebView2Runtime {
+    if (-not (Test-Path -Path $WebView2Key)) { return $false }
+    $version = (Get-ItemProperty -Path $WebView2Key -Name 'pv' -ErrorAction SilentlyContinue).pv
+    return [bool]($version -and $version -ne '0.0.0.0')
+}
+
 function Show-Checklist {
     Write-Step 14 'Fertig. Noch von Hand erledigen:'
     Write-Host '  - Steam: Steam Input für Switch-Pro-Controller einschalten; die Guide-Taste darf Steam nicht nach vorn holen.'
@@ -485,6 +494,9 @@ function Show-Checklist {
     Write-Host '  - Freestyle: den Bildmodus mit niedriger Latenz wählen.'
     Write-Host '  - Lippensynchronität messen, in der Konsole unter Einstellungen, Ton eintragen und dieses Skript erneut ausführen.'
     Write-Host '  - Netzwerk als privat einstufen, sonst erreicht das Handy die Tastatur nicht.'
+    if (-not (Test-WebView2Runtime)) {
+        Write-Host '  - Browser: Dafür fehlt WebView2 von Microsoft. Als Administrator installieren: https://developer.microsoft.com/microsoft-edge/webview2/'
+    }
     Write-Host '  - Neu starten: danach meldet sich das Konto an und die Konsole startet.'
 }
 

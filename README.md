@@ -6,7 +6,8 @@ Jarvis ersetzt im Konto „Konsole“ den Windows-Desktop. Nach der Anmeldung er
 
 ## Voraussetzungen
 
-- Windows 11 ab 25H2 (Build 26200), 64 Bit. Ältere Versionen meldet das Setup-Skript, getestet ist nur 25H2.
+- Windows 10 ab 22H2 (Build 19045) oder Windows 11, 64 Bit. Ältere Versionen meldet das Setup-Skript. Getestet ist Windows 11 25H2.
+- [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) für den Browser. In Windows 11 ist es enthalten; fehlt es unter Windows 10, nennt es das Setup-Skript am Ende.
 - Ein eigenes Standardkonto für die Konsole (legt das Setup-Skript an). Es bekommt keine Adminrechte.
 - [Ratio VPN](https://github.com/ratioAI/ratioVPN) ab 3.1 mit „Jarvis erlauben“ für den Browser. Ohne Ratio VPN bleibt der Browser gesperrt, alles andere geht.
 - Optional: Steam, [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) für die Lippensynchron-Verzögerung, Microsoft Edge für Netflix und andere DRM-Dienste.
