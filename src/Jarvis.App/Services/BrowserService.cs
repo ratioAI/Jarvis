@@ -12,6 +12,8 @@ public sealed class BrowserService : IBrowserService
 
     public bool IsOpen => _page is not null;
 
+    public bool IsPlayingSound => _page is { IsPlayingSound: true };
+
     /// <summary>Webseiten bringen oft eigenen Ton mit, etwa Videos; die Startmusik soll sie nicht übertönen.</summary>
     public void Open(string? url = null, BrowserMode mode = BrowserMode.Normal)
     {

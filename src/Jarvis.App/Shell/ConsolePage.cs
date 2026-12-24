@@ -34,6 +34,9 @@ public abstract class ConsolePage : UserControl, IActionHandler
     /// <summary>Bild für das Umgebungslicht, solange die Seite sichtbar ist (null = kein Bild).</summary>
     public virtual string? AmbientImage => null;
 
+    /// <summary>Ist das Zimmer mit dem Haustier hinter der Seite klar zu sehen?</summary>
+    public virtual bool ShowsRoom => false;
+
     public virtual bool HandleAction(UiAction action)
     {
         if (action.IsDirection()) return FocusMover.Move(this, action);

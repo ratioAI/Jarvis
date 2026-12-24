@@ -9,11 +9,13 @@ using Jarvis.Core.Settings;
 namespace Jarvis.App.Pages.Settings;
 
 /// <summary>
-/// Bild: Auflösung und Bildrate des Hauptbildschirms. Links/rechts merkt einen Modus nur vor, A schaltet zur Probe um;
+/// Bild: Farbfassung der Oberfläche, Auflösung und Bildrate des Hauptbildschirms. Links/rechts merkt einen Modus nur vor, A schaltet zur Probe um;
 /// ohne „Behalten“ innerhalb von 15 Sekunden kommt der alte Modus zurück, falls der Beamer nichts mehr zeigt.
 /// </summary>
 public sealed class DisplaySection : SettingsSection
 {
+    private static readonly IReadOnlyList<ConsoleLook> Looks = [ConsoleLook.Dark, ConsoleLook.Light];
+
     private readonly IDisplayModes _display;
 
     public DisplaySection(ConsoleContext context, IDisplayModes display) : base(context) => _display = display;
@@ -23,6 +25,7 @@ public sealed class DisplaySection : SettingsSection
 
     public override IEnumerable<SettingRow> BuildRows()
     {
+        yield return LookRow();
         var modes = _display.List();
         if (_display.Current() is not { } current || modes.Count == 0)
         {
@@ -31,6 +34,21 @@ public sealed class DisplaySection : SettingsSection
         }
         yield return ResolutionRow(modes, current);
         yield return RateRow(modes, current);
+    }
+
+    private SettingRow LookRow()
+    {
+        var settings = Context.Settings.Display;
+        var list = ChoiceList.AtNearest(Looks, settings.Look, look => (double)look);
+        var choice = new SettingChoice<ConsoleLook>(list, look => look == ConsoleLook.Light ? "Hell" : "Dunkel", look =>
+        {
+            settings.Look = look;
+            LookSwitcher.Apply(look);
+            Context.SaveSettings();
+            // Zu jedem Zimmer gehören eigene Bilder des Haustiers, im Lampenlicht oder am Tag aufgenommen.
+            _ = Context.ReloadPet?.Invoke();
+        });
+        return SettingRow.Choice("look", "Aussehen", choice);
     }
 
     private SettingRow ResolutionRow(IReadOnlyList<DisplayMode> modes, DisplayMode current)

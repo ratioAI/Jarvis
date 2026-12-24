@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
@@ -9,6 +8,9 @@ using System.Windows.Media.Imaging;
 using Jarvis.Core.Pet;
 
 namespace Jarvis.App.Pet;
+
+/// <summary>Ein Bild mit seiner Lichtkarte und der Karte seiner Bewegung, soweit es sie zu dieser Folge gibt.</summary>
+internal sealed record PetImage(BitmapSource Picture, BitmapSource? LightMap, BitmapSource? MotionMap);
 
 /// <summary>
 /// Dekodiert die Bilder des Haustiers auf einem eigenen Thread voraus, damit der UI-Thread nie auf eine Datei wartet.
@@ -20,7 +22,7 @@ internal sealed class PetFrames : IDisposable
     private const double Dpi = 96;
 
     private readonly PetManifest _manifest;
-    private readonly FrameStore<BitmapSource> _store;
+    private readonly FrameStore<PetImage> _store;
     // Wird nicht freigegeben: Der Arbeits-Thread kann noch darauf warten, wenn Dispose kommt; das Handle räumt die Laufzeit ab.
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
@@ -28,28 +30,15 @@ internal sealed class PetFrames : IDisposable
     private volatile bool _isDisposed;
 
     /// <param name="onDamaged">Ein Bild ließ sich nicht dekodieren; kommt einmal und auf dem Arbeits-Thread.</param>
-    public PetFrames(string folder, PetManifest manifest, long maxBytes, Action<string> onDamaged)
+    public PetFrames(PetManifest manifest, long maxBytes, Action<string> onDamaged)
     {
         _manifest = manifest;
-        string ballFolder = Path.Combine(folder, PetManifest.BallFolder);
-        _store = new FrameStore<BitmapSource>(folder, maxBytes, path =>
-            manifest.Toy is { } toy && Path.GetDirectoryName(path) == ballFolder
-                ? Decode(path, toy.Size, toy.Size)
-                : Decode(path, manifest.Width, manifest.Height));
+        _store = new FrameStore<PetImage>(manifest.Folder, maxBytes, Load);
         _store.Damaged += onDamaged;
         new Thread(Work) { IsBackground = true, Name = "Haustier" }.Start();
     }
 
-    public BitmapSource? TryGet(PetFrame frame) => _store.TryGet(frame);
-
-    /// <summary>
-    /// Alle Bilder des Balls, wenn in einer der Folgen einer vorkommt, sonst keine. Sie sind klein und kommen bei jeder
-    /// Umdrehung wieder.
-    /// </summary>
-    public IReadOnlyList<PetFrame> BallFor(IReadOnlyList<PetFrame> wanted) =>
-        _manifest.Toy is { } toy && wanted.Any(frame => _manifest.Find(frame.Clip)?.Ball is not null)
-            ? [.. Enumerable.Range(1, toy.Frames).Select(number => new PetFrame(PetManifest.BallFolder, number))]
-            : [];
+    public PetImage? TryGet(PetFrame frame) => _store.TryGet(frame);
 
     /// <summary>Bestellt Bilder vor; vorn steht, was am dringendsten gebraucht wird.</summary>
     public void Prepare(IReadOnlyList<PetFrame> wanted)
@@ -106,11 +95,27 @@ internal sealed class PetFrames : IDisposable
         }
     }
 
+    private (PetImage Image, long Bytes) Load(PetFrame frame, string path)
+    {
+        bool isBall = frame.Clip == PetManifest.BallFolder;
+        int width = isBall ? _manifest.Toy!.Size : _manifest.Width, height = isBall ? width : _manifest.Height;
+        var picture = Decode(path, width, height);
+        var lightMap = _manifest is { LightMap: { } light } && _manifest.Find(frame.Clip) is { IsLit: true }
+            ? Decode(PetManifest.LightPath(_manifest.Folder, frame), light.Width, light.Height)
+            : null;
+        var motionMap = _manifest is { MotionMap: { } motion } && _manifest.FindNext(frame) is not null
+            ? Decode(PetManifest.MotionPath(_manifest.Folder, frame), motion.Width, motion.Height)
+            : null;
+        return (new PetImage(picture, lightMap, motionMap), CountBytes(picture) + CountBytes(lightMap) + CountBytes(motionMap));
+    }
+
+    private static long CountBytes(BitmapSource? image) => image is null ? 0 : (long)image.PixelWidth * image.PixelHeight * BytesPerPixel;
+
     /// <summary>
     /// Lädt ein Bild vollständig in den Speicher und rechnet die Farben gleich mit der Deckkraft vor, wie WPF sie zeichnet.
     /// Sonst geschähe beides beim ersten Zeichnen auf dem UI-Thread.
     /// </summary>
-    private static (BitmapSource Image, long Bytes) Decode(string path, int width, int height)
+    private static BitmapSource Decode(string path, int width, int height)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var decoder = BitmapDecoder.Create(file, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
@@ -125,6 +130,6 @@ internal sealed class PetFrames : IDisposable
         premultiplied.CopyPixels(pixels, stride, 0);
         var image = BitmapSource.Create(width, height, Dpi, Dpi, PixelFormats.Pbgra32, null, pixels, stride);
         image.Freeze();
-        return (image, pixels.LongLength);
+        return image;
     }
 }

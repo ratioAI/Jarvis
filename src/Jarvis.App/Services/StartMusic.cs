@@ -11,7 +11,8 @@ namespace Jarvis.App.Services;
 
 /// <summary>
 /// Spielt die Startmusik des Intros und kennt ihre Einsätze. Die Datei wird zweimal geöffnet, damit die Analyse des
-/// Anfangs die Wiedergabe nicht vorspult. Abspielen, Position und Ausblenden dürfen aus jedem Thread kommen.
+/// Anfangs die Wiedergabe nicht vorspult; die beginnt erst kurz vor dem ersten Ton. Nach dem Start läuft sie auf Wunsch leise
+/// weiter und beginnt am Ende des Lieds von vorn. Abspielen, Position und Lautstärke dürfen aus jedem Thread kommen.
 /// </summary>
 public sealed class StartMusic : IDisposable
 {
@@ -20,47 +21,72 @@ public sealed class StartMusic : IDisposable
     private const int FullPercent = 100;
     /// <summary>Die Analyse liest in kleinen Stücken, damit sie nach dem Analysefenster aufhört und nicht die ganze Datei dekodiert.</summary>
     private const int AnalysisChunkFrames = 4096;
-    private static readonly TimeSpan FadeOutLength = TimeSpan.FromSeconds(1.5);
     /// <summary>
     /// Das Ausblenden zählt dort, wo die Ausgabe liest, hörbar wird es erst eine Pufferlänge später. Ohne diese Zugabe
     /// bräche das Freigeben das letzte gepufferte Stück ab, und das Ende knackte.
     /// </summary>
-    private static readonly TimeSpan ReleaseDelay = FadeOutLength + TimeSpan.FromMilliseconds(OutputLatencyMilliseconds);
+    private static readonly TimeSpan ReleaseDelay = TimeSpan.FromMilliseconds(OutputLatencyMilliseconds);
 
     private readonly object _lock = new();
     private readonly MediaFoundationReader _reader;
-    private readonly FadeInOutSampleProvider _fade;
+    /// <summary>Die Lautstärke aus den Einstellungen.</summary>
+    private readonly SampleChannel _volume;
+    private readonly SongLoop _loop;
+    private readonly VolumeRamp _ramp;
     private readonly WasapiOut _output;
     private readonly FileLog _log;
     private readonly IntroClock _clock = new(TimeProvider.System);
     private Timer? _releaseTimer;
     private volatile bool _hasStopped;
+    /// <summary>Dann ist sie ganz ausgeblendet; null, solange sie weiterspielen soll.</summary>
+    private long? _silentAt;
     private bool _isReleased;
 
-    private StartMusic(MediaFoundationReader reader, FadeInOutSampleProvider fade, WasapiOut output, MusicCues cues, FileLog log)
+    private StartMusic(MediaFoundationReader reader, MusicCues cues, TimeSpan skipped, double level, int volumePercent, FileLog log)
     {
         _reader = reader;
-        _fade = fade;
-        _output = output;
+        _volume = new SampleChannel(reader) { Volume = ToVolume(volumePercent) };
+        _loop = new SongLoop(_volume, reader);
+        _ramp = new VolumeRamp(_volume.WaveFormat.SampleRate, _volume.WaveFormat.Channels, level);
+        _output = new WasapiOut(AudioClientShareMode.Shared, OutputLatencyMilliseconds);
+        _output.Init(new RampedSamples(new OffsetSampleProvider(_loop) { SkipOver = skipped }, _ramp).ToWaveProvider());
         _log = log;
         Cues = cues;
         _output.PlaybackStopped += OnPlaybackStopped;
     }
 
-    /// <summary>Einzähler und erster Einsatz aus den ersten Sekunden der Datei.</summary>
+    /// <summary>Anschläge und großer Einsatz aus den ersten Sekunden der Datei.</summary>
     public MusicCues Cues { get; }
 
     /// <summary>
-    /// Uhr des Intros, die nie stehen bleibt: Solange die Musik spielt, zählt, was gerade aus dem Lautsprecher kommt, nicht
-    /// wie weit die Datei gelesen ist. Ab Liedende, Gerätefehler, hängender Ausgabe, Ausblenden oder Freigeben zählt die
-    /// Systemuhr ab der letzten Audioposition weiter, damit das Intro sein Ende auch ohne Musik erreicht.
+    /// Stelle im Lied, an der auch das Intro steht: was gerade aus dem Lautsprecher kommt, nicht wie weit die Datei gelesen
+    /// ist. Endet, hängt oder verklingt die Musik, zählt die Systemuhr ab dort weiter, damit das Intro trotzdem sein Ende
+    /// erreicht.
     /// </summary>
     public TimeSpan Position
     {
         get
         {
             lock (_lock) ReadAudioPosition();
-            return _clock.Elapsed;
+            return Cues.Start + _clock.Elapsed;
+        }
+    }
+
+    /// <summary>So weit ist die Datei gelesen; hier lässt sich das Lied mit <see cref="TryReopen"/> fortsetzen.</summary>
+    public TimeSpan FilePosition
+    {
+        get
+        {
+            lock (_lock) return _isReleased ? TimeSpan.Zero : _reader.CurrentTime;
+        }
+    }
+
+    /// <summary>Sie klingt aus oder ist schon zu Ende, auch durch einen Gerätefehler.</summary>
+    public bool IsEnding
+    {
+        get
+        {
+            lock (_lock) return _isReleased || _hasStopped || _silentAt is not null;
         }
     }
 
@@ -68,28 +94,54 @@ public sealed class StartMusic : IDisposable
     public static StartMusic? TryOpen(string? path, int volumePercent, FileLog log) =>
         StartMusicFile.TryOpen(path, file => Open(file, volumePercent, log), log);
 
+    /// <summary>
+    /// Öffnet das Lied noch einmal an der Stelle <paramref name="at"/> und still; hörbar wird es mit <see cref="SettleTo"/>.
+    /// Fehler ergeben null wie bei <see cref="TryOpen"/>.
+    /// </summary>
+    public static StartMusic? TryReopen(string? path, int volumePercent, TimeSpan at, FileLog log) =>
+        StartMusicFile.TryOpen(path, file => Reopen(file, volumePercent, at, log), log);
+
     /// <summary>Nach dem Ausblenden bleibt es still, auch wenn das Intro erst danach starten will.</summary>
     public void Play()
     {
         lock (_lock)
         {
-            if (_isReleased || _releaseTimer is not null) return;
+            if (_isReleased || _silentAt is not null) return;
             _output.Play();
         }
     }
 
+    public void SetVolume(int percent) => _volume.Volume = ToVolume(percent);
+
     /// <summary>
-    /// Gibt danach Gerät und Datei frei, weil die Konsole sie sonst bis zum Beenden hielte. Nur der erste Aufruf zählt,
-    /// sonst spränge die Lautstärke bei jedem weiteren Start zurück.
+    /// Bringt die Musik in <paramref name="length"/> auf einen Teil ihrer Lautstärke und lässt sie dort weiterlaufen, am Ende
+    /// des Lieds wieder von vorn. Wer schon ausklingt, bleibt dabei.
     /// </summary>
-    public void FadeOut()
+    public void SettleTo(double level, TimeSpan length)
     {
         lock (_lock)
         {
-            if (_isReleased || _releaseTimer is not null) return;
+            if (_isReleased || _silentAt is not null) return;
+            _loop.IsEnabled = true;
+            _ramp.MoveTo(level, length);
+        }
+    }
+
+    /// <summary>
+    /// Blendet aus und gibt danach Gerät und Datei frei, weil die Konsole sie sonst bis zum Beenden hielte. Klingt die Musik
+    /// schon aus, zählt der Aufruf nur, wenn es damit schneller geht.
+    /// </summary>
+    public void FadeOut(TimeSpan length)
+    {
+        lock (_lock)
+        {
+            long silentAt = Environment.TickCount64 + (long)length.TotalMilliseconds;
+            if (_isReleased || _silentAt <= silentAt) return;
+            _silentAt = silentAt;
             DetachClockFromAudio();
-            _fade.BeginFadeOut(FadeOutLength.TotalMilliseconds);
-            _releaseTimer = new Timer(_ => Dispose(), null, ReleaseDelay, Timeout.InfiniteTimeSpan);
+            _ramp.MoveTo(0, length);
+            _releaseTimer ??= new Timer(_ => Dispose());
+            _releaseTimer.Change(length + ReleaseDelay, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -111,27 +163,35 @@ public sealed class StartMusic : IDisposable
     {
         var cues = AnalyzeStart(path);
         var reader = new MediaFoundationReader(path);
-        WasapiOut? output = null;
+        return Create(reader, () => new StartMusic(reader, cues, skipped: cues.Start, level: 1, volumePercent, log));
+    }
+
+    private static StartMusic Reopen(string path, int volumePercent, TimeSpan at, FileLog log)
+    {
+        var reader = new MediaFoundationReader(path);
+        return Create(reader, () =>
+        {
+            reader.CurrentTime = at < reader.TotalTime ? at : TimeSpan.Zero;
+            return new StartMusic(reader, MusicCues.None, skipped: TimeSpan.Zero, level: 0, volumePercent, log);
+        });
+    }
+
+    private static StartMusic Create(MediaFoundationReader reader, Func<StartMusic> create)
+    {
         bool isReady = false;
         try
         {
-            var volume = new SampleChannel(reader) { Volume = Math.Clamp(volumePercent, 0, FullPercent) / (float)FullPercent };
-            var fade = new FadeInOutSampleProvider(volume);
-            output = new WasapiOut(AudioClientShareMode.Shared, OutputLatencyMilliseconds);
-            output.Init(fade.ToWaveProvider());
-            var music = new StartMusic(reader, fade, output, cues, log);
+            var music = create();
             isReady = true;
             return music;
         }
         finally
         {
-            if (!isReady)
-            {
-                output?.Dispose();
-                reader.Dispose();
-            }
+            if (!isReady) reader.Dispose();
         }
     }
+
+    private static float ToVolume(int percent) => Math.Clamp(percent, 0, FullPercent) / (float)FullPercent;
 
     /// <summary>Die Erkennung braucht einen Kanal; Einsätze kommen in allen Kanälen gleichzeitig, deshalb reicht der Mittelwert.</summary>
     private static MusicCues AnalyzeStart(string path)
@@ -167,7 +227,7 @@ public sealed class StartMusic : IDisposable
 
     /// <summary>Nur unter der Sperre, weil das Freigeben die Ausgabe sonst mitten im Lesen schließen könnte.</summary>
     private bool IsOutputPlaying() =>
-        !_isReleased && _releaseTimer is null && !_hasStopped && _output.PlaybackState == PlaybackState.Playing;
+        !_isReleased && _silentAt is null && !_hasStopped && _output.PlaybackState == PlaybackState.Playing;
 
     /// <summary>Nur unter der Sperre; nach dem Umschalten der Uhr ändert ein Wert nichts mehr.</summary>
     private void ReadAudioPosition()
@@ -211,5 +271,45 @@ public sealed class StartMusic : IDisposable
         _hasStopped = true;
         if (e.Exception is { } error) _log.Write($"Startmusik abgebrochen: {error.Message}");
         ThreadPool.QueueUserWorkItem(_ => Dispose());
+    }
+
+    /// <summary>Beginnt am Ende des Lieds von vorn, sobald es eingeschaltet ist.</summary>
+    private sealed class SongLoop(ISampleProvider song, MediaFoundationReader reader) : ISampleProvider
+    {
+        private volatile bool _isEnabled;
+
+        public bool IsEnabled { set => _isEnabled = value; }
+        public WaveFormat WaveFormat => song.WaveFormat;
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int filled = 0;
+            bool hasRewound = false;
+            // Immer ganz füllen: Ein zu kurzes Stück gilt der nächsten Stufe schon als Ende des Lieds.
+            while (filled < count)
+            {
+                int read = song.Read(buffer, offset + filled, count - filled);
+                filled += read;
+                if (read == 0)
+                {
+                    if (!_isEnabled || hasRewound) break;
+                    reader.CurrentTime = TimeSpan.Zero;
+                }
+                hasRewound = read == 0;
+            }
+            return filled;
+        }
+    }
+
+    private sealed class RampedSamples(ISampleProvider source, VolumeRamp ramp) : ISampleProvider
+    {
+        public WaveFormat WaveFormat => source.WaveFormat;
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int read = source.Read(buffer, offset, count);
+            ramp.Apply(buffer.AsSpan(offset, read));
+            return read;
+        }
     }
 }

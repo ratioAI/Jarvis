@@ -62,7 +62,7 @@ public sealed class TextPromptSheet : ConsoleSheet
 
     public override bool HandleAction(UiAction action) => _keyboard.HandleAction(action);
 
-    /// <summary>Das Blatt nimmt selbst den Fokus, damit der Sucher nicht an der Kachel dahinter hängen bleibt.</summary>
+    /// <summary>Das Blatt nimmt selbst den Fokus, damit der Fokusrahmen nicht an der Kachel dahinter hängen bleibt.</summary>
     public override void OnShown()
     {
         Focus();

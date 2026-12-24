@@ -8,20 +8,21 @@
 <title>Jarvis</title>
 <style>
   :root {
-    --ink: #090B10;
-    --surface: #141821;
-    --surface-high: #1B2030;
-    --line: #262C3D;
-    --text: #F2F4F8;
-    --text-dim: #A4ABBD;
-    --accent: #36C8F4;
-    --mint: #3DDC97;
-    --coral: #FF5D6C;
+    --wall: #33261C;
+    --surface: #423327;
+    --surface-high: #523F31;
+    --line: #75604D;
+    --text: #F8F1E6;
+    --text-dim: #D6C8B6;
+    --accent: #F8F1E6;
+    --on-accent: #231810;
+    --mint: #8FD0A4;
+    --coral: #F29483;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body {
-    background: var(--ink);
+    background: var(--wall);
     color: var(--text);
     font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     font-size: 18px;
@@ -57,7 +58,7 @@
     font: inherit;
     font-weight: 500;
   }
-  button.primary { background: var(--accent); color: var(--ink); }
+  button.primary { background: var(--accent); color: var(--on-accent); }
   button:active { opacity: 0.7; }
   #status { min-height: 24px; color: var(--text-dim); font-size: 16px; }
   #status.ok { color: var(--mint); }

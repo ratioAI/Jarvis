@@ -1,75 +1,127 @@
 using System;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using Jarvis.App.Controls;
 using Jarvis.App.Shell;
 using Jarvis.Core.Pet;
 
 namespace Jarvis.App.Pet;
 
 /// <summary>
-/// Die Ebene des Haustiers auf der Bühne. Blendet eine Reaktion in die laufende Bewegung ein, indem sie beide Bilder
-/// selbst mischt: Zwei Ebenen übereinander machten die halbtransparenten Fellränder für die Dauer des Einblendens dichter.
-/// Nimmt keine Eingaben an und liegt unter den Blättern.
+/// Die Ebene des Haustiers auf der Bühne: über der Seite, damit es am Titel vorbeilaufen kann, aber unter den Blättern.
+/// Die Grafikkarte zeichnet es zwischen zwei Bildern und im Licht der Lichterketten (<see cref="PetEffect"/>). Kann sie das
+/// nicht, mischt und beleuchtet diese Ebene die einzelnen Bilder selbst (<see cref="PetBlend"/>).
 /// </summary>
 internal sealed class PetView : Canvas
 {
-    /// <summary>Unterkante der Pfoten; vier Pixel über den Kacheln, damit es auf ihrer Kante zu sitzen scheint.</summary>
-    private const double PawLineY = 520;
-    private const double ShownHeight = 300;
+    private const double ShownHeight = 360;
+    /// <summary>Rechter Rand des Bilds; das sitzende Tier ist damit mitten vor dem Fenster.</summary>
+    private const double RightEdge = 1809;
+    /// <summary>Tiefer reichen weder Fell noch Ball; darunter kommt nur noch, was der Boden davon zeigt.</summary>
+    private const double FloorTop = RoomBackdrop.PawLineY + 23;
     private static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(180);
+    /// <summary>So oft folgt das Fell dem Lichterspiel; jedes Mal werden alle Bildpunkte neu gerechnet.</summary>
+    private static readonly TimeSpan LightInterval = TimeSpan.FromMilliseconds(30);
+    /// <summary>Ohne eigene Lichtkarte trifft das Licht das ganze Bild gleich, von allen Seiten ein Viertel.</summary>
+    private static readonly BitmapSource EvenLight = CreateEvenLight();
 
     private const int BytesPerPixel = 4;
     private const double Dpi = 96;
 
     private readonly Image _image = new();
+    /// <summary>Hier zeichnet die Grafikkarte; dann bleibt <see cref="_image"/> leer.</summary>
+    private readonly Rectangle _motion = new() { Fill = Brushes.Transparent, Visibility = Visibility.Collapsed };
+    private readonly PetEffect _effect = new();
     /// <summary>Liegt hinter dem Haustier: Seine Pfote greift vor den Ball.</summary>
     private readonly Image _ball = new() { Visibility = Visibility.Collapsed };
     private PetManifest? _manifest;
     private PetBox _home;
     private WriteableBitmap? _mixed;
-    private byte[] _underPixels = [], _topPixels = [], _mixedPixels = [];
+    private byte[] _underPixels = [], _topPixels = [], _mixedPixels = [], _litPixels = [];
+    /// <summary>Was gerade zu sehen ist, damit neues Licht darauf fallen kann.</summary>
+    private (PetImage Top, PetImage? Under, double Mix)? _shown;
+    /// <summary>Welche Bilder die Grafikkarte gerade hat.</summary>
+    private (PetImage Top, PetImage? Under, PetImage? Next)? _loaded;
+    private bool _isShaderBroken;
+    private PetLight _light = PetLight.Calm;
+    private long _litAt;
 
     public PetView()
     {
         IsHitTestVisible = false;
         Focusable = false;
         Visibility = Visibility.Collapsed;
-        // Die Bilder sind doppelt so groß wie ihre Darstellung: Bei Full HD ist die Halbierung exakt,
-        // bei 4K fällt ein Bildpixel auf ein Bildschirmpixel.
+        // Auf ganze Bildpunkte gerundet, rutschten die Pfoten beim Gehen gegen den Boden.
+        UseLayoutRounding = false;
         foreach (var image in new[] { _ball, _image })
         {
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.Linear);
             Children.Add(image);
+            Floor.Children.Add(Repeat(image));
         }
+        _motion.Effect = _effect;
+        Children.Add(_motion);
+        var copy = new Rectangle { Fill = Brushes.Transparent, Effect = _effect };
+        Follow(copy, _motion, WidthProperty, HeightProperty, LeftProperty, TopProperty, VisibilityProperty);
+        Floor.Children.Add(copy);
+        PixelShader.InvalidPixelShaderEncountered += (_, _) => _isShaderBroken = true;
+        Follow(Floor, this, VisibilityProperty, OpacityProperty);
+        Clip = CutAt(new Rect(new Point(-MainWindow.StageWidth, -MainWindow.StageHeight), new Point(2 * MainWindow.StageWidth, FloorTop)));
+        Floor.Clip = CutAt(new Rect(new Point(-MainWindow.StageWidth, FloorTop), new Point(2 * MainWindow.StageWidth, 2 * MainWindow.StageHeight)));
     }
+
+    /// <summary>
+    /// Der untere Teil derselben Bilder: Schatten und Spiegelung auf dem Boden. Er gehört ins Zimmer, sonst läge er auf
+    /// den Kacheln der Reihen.
+    /// </summary>
+    public Canvas Floor { get; } = new() { UseLayoutRounding = false };
 
     /// <summary>Ohne Einblenden (Vorschaubilder).</summary>
     public bool Instant { get; set; }
 
     public bool IsShowing => Visibility == Visibility.Visible;
 
-    /// <summary>Legt Größe und Lage fest: rechts neben dem Titel, die Pfoten auf der Linie über den Kacheln.</summary>
+    /// <summary>Es bewegt sich auch zwischen zwei Bildern; dafür muss <see cref="Show"/> bei jedem Zeichnen kommen.</summary>
+    public bool IsSmooth => !Instant && !_isShaderBroken && PetEffect.IsSupported;
+
+    /// <summary>Seine Bilder sind bei Tageslicht aufgenommen.</summary>
+    public bool IsInDaylight => _manifest?.Look == PetManifest.DayLook;
+
+    /// <summary>Legt Größe und Lage fest: rechts neben dem Titel, die Pfoten auf dem Teppich.</summary>
     public void Place(PetManifest manifest)
     {
-        var box = manifest.Place(MainWindow.StageWidth - MainWindow.StageMargin, PawLineY, ShownHeight);
+        var box = manifest.Place(RightEdge, RoomBackdrop.PawLineY, ShownHeight);
         _manifest = manifest;
         _home = box with { Left = Math.Round(box.Left), Top = Math.Round(box.Top) };
         Put(_image, _home);
     }
 
     /// <summary>
-    /// Zeigt das Bild <paramref name="frame"/>; mit <paramref name="under"/> ist es zum Anteil <paramref name="mix"/>
-    /// eingeblendet. <paramref name="ball"/> liefert die Bilder des Balls, solange einer zu sehen ist.
+    /// Zeigt <paramref name="picture"/>, sobald sein Bild geladen ist; bis dahin bleibt stehen, was zu sehen ist.
+    /// <paramref name="find"/> liefert die geladenen Bilder.
     /// </summary>
-    public void Show(PetFrame frame, BitmapSource top, BitmapSource? under, double mix, Func<PetFrame, BitmapSource?> ball)
+    public void Show(PetPicture picture, Func<PetFrame, PetImage?> find)
     {
-        if (_manifest is null) return;
-        _image.Source = under is null ? top : Blend(top, under, mix);
-        Put(_image, _manifest.PlaceFrame(_home, frame));
-        if (_manifest.PlaceBall(_home, frame) is var (number, box) && ball(number) is { } rolling)
+        if (_manifest is null || find(picture.Frame) is not { } top) return;
+        var under = picture.Under is { } below ? find(below) : null;
+        bool isSmooth = IsSmooth;
+        _motion.Visibility = isSmooth ? Visibility.Visible : Visibility.Collapsed;
+        _image.Visibility = isSmooth ? Visibility.Collapsed : Visibility.Visible;
+        if (isSmooth) Move(picture, top, under, picture.Next is { } next ? find(next) : null);
+        else if (_shown != (top, under, picture.Mix))
+        {
+            _shown = (top, under, picture.Mix);
+            Paint();
+        }
+        Put(_image, _manifest.PlaceFrame(_home, picture.Frame));
+        if (_manifest.PlaceBall(_home, picture.Frame) is var (number, box) && find(number)?.Picture is { } rolling)
         {
             _ball.Source = rolling;
             Put(_ball, box);
@@ -83,6 +135,16 @@ internal sealed class PetView : Canvas
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, FadeIn));
     }
 
+    /// <summary>Beim Start liegt es erst fast im Dunkeln, dann spielen die Lichterketten auf seinem Fell.</summary>
+    public void Illuminate(PetLight light)
+    {
+        if (light == _light) return;
+        _light = light;
+        _effect.Illuminate(light);
+        if (_shown is null) return;
+        if (light == PetLight.Calm || Instant || Stopwatch.GetElapsedTime(_litAt) >= LightInterval) Paint();
+    }
+
     public void Hide()
     {
         Visibility = Visibility.Collapsed;
@@ -91,38 +153,122 @@ internal sealed class PetView : Canvas
         _image.Source = null;
         _ball.Source = null;
         _ball.Visibility = Visibility.Collapsed;
+        _effect.Here = _effect.Next = _effect.Under = _effect.HereLight = _effect.NextLight = _effect.Motion = null;
+        _loaded = null;
+        _shown = null;
         _mixed = null;
-        _underPixels = _topPixels = _mixedPixels = [];
+        _underPixels = _topPixels = _mixedPixels = _litPixels = [];
     }
 
-    // Halbe Einheiten sind bei Full HD ganze Bildpunkte der Vorlage: Beim Gehen wandern die Pfoten so nicht gegen den Boden.
-    private static void Put(Image image, PetBox box)
+    private static Image Repeat(Image original)
     {
-        image.Width = box.Width;
-        image.Height = box.Height;
-        SetLeft(image, Math.Round(box.Left * 2) / 2);
-        SetTop(image, Math.Round(box.Top * 2) / 2);
+        var copy = new Image();
+        RenderOptions.SetBitmapScalingMode(copy, BitmapScalingMode.Linear);
+        Follow(copy, original, Image.SourceProperty, WidthProperty, HeightProperty, LeftProperty, TopProperty, VisibilityProperty);
+        return copy;
     }
 
-    private BitmapSource Blend(BitmapSource top, BitmapSource under, double mix)
+    private static void Follow(FrameworkElement copy, FrameworkElement original, params DependencyProperty[] properties)
     {
-        int width = top.PixelWidth, height = top.PixelHeight;
-        bool isSameKind = under.PixelWidth == width && under.PixelHeight == height
-            && top.Format == PixelFormats.Pbgra32 && under.Format == PixelFormats.Pbgra32;
-        if (!isSameKind) return top;
+        foreach (var property in properties)
+            copy.SetBinding(property, new Binding { Source = original, Path = new PropertyPath(property) });
+    }
 
-        int stride = width * BytesPerPixel;
-        if (_mixed is null || _mixed.PixelWidth != width || _mixed.PixelHeight != height)
+    private static RectangleGeometry CutAt(Rect area)
+    {
+        var cut = new RectangleGeometry(area);
+        cut.Freeze();
+        return cut;
+    }
+
+    private static void Put(FrameworkElement element, PetBox box)
+    {
+        element.Width = box.Width;
+        element.Height = box.Height;
+        SetLeft(element, box.Left);
+        SetTop(element, box.Top);
+    }
+
+    /// <summary>Stellt die Grafikkarte auf den Augenblick zwischen <paramref name="top"/> und <paramref name="next"/> ein.</summary>
+    private void Move(PetPicture picture, PetImage top, PetImage? under, PetImage? next)
+    {
+        var manifest = _manifest!;
+        bool isMoving = next is not null && top.MotionMap is not null;
+        double shift = manifest.ShiftOf(picture.Frame), width = manifest.Width, height = manifest.Height;
+        double nextShift = isMoving ? manifest.ShiftOf(picture.Next!.Value) - shift : 0;
+        double underShift = under is null ? 0 : manifest.ShiftOf(picture.Under!.Value) - shift;
+        double range = isMoving ? manifest.Find(picture.Frame.Clip)!.Motion![picture.Frame.Number - 1] : 0;
+
+        // So breit, dass beide Bilder hineinpassen: Unterwegs rückt der Ausschnitt mit.
+        var area = new Rect(Math.Min(0, nextShift), 0, width + Math.Abs(nextShift), height);
+        double scale = _home.Width / width;
+        Put(_motion, new PetBox(_home.Left + (shift + area.X) * scale, _home.Top, area.Width * scale, area.Height * scale));
+
+        if (_loaded != (top, under, next))
+        {
+            _loaded = (top, under, next);
+            _effect.Here = Paper(top.Picture);
+            _effect.Next = Paper((next ?? top).Picture);
+            _effect.Under = Paper((under ?? top).Picture);
+            _effect.HereLight = Paper(top.LightMap ?? EvenLight);
+            _effect.NextLight = Paper((next ?? top).LightMap ?? EvenLight);
+            _effect.Motion = Paper(top.MotionMap ?? EvenLight);
+        }
+        _effect.Arrange(area, new Size(width, height), nextShift, underShift);
+        _effect.MoveTo(isMoving ? picture.Progress : 0, range, under is null ? 1 : picture.Mix);
+    }
+
+    private static ImageBrush Paper(BitmapSource image)
+    {
+        var brush = new ImageBrush(image);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static BitmapSource CreateEvenLight()
+    {
+        var image = BitmapSource.Create(1, 1, Dpi, Dpi, PixelFormats.Pbgra32, null, new byte[] { 64, 64, 64, byte.MaxValue }, BytesPerPixel);
+        image.Freeze();
+        return image;
+    }
+
+    private void Paint()
+    {
+        if (_shown is not var (top, under, mix)) return;
+        bool isRelit = _light != PetLight.Calm;
+        if (under is null && !isRelit)
+        {
+            _image.Source = top.Picture;
+            return;
+        }
+
+        int width = top.Picture.PixelWidth, height = top.Picture.PixelHeight, stride = width * BytesPerPixel;
+        if (_mixed is null)
         {
             _mixed = new WriteableBitmap(width, height, Dpi, Dpi, PixelFormats.Pbgra32, null);
             _underPixels = new byte[stride * height];
             _topPixels = new byte[stride * height];
             _mixedPixels = new byte[stride * height];
+            _litPixels = new byte[stride * height];
         }
-        under.CopyPixels(_underPixels, stride, 0);
-        top.CopyPixels(_topPixels, stride, 0);
-        PetBlend.Mix(_underPixels, _topPixels, mix, _mixedPixels);
-        _mixed.WritePixels(new Int32Rect(0, 0, width, height), _mixedPixels, stride, 0);
-        return _mixed;
+        top.Picture.CopyPixels(_topPixels, stride, 0);
+        byte[] pixels = _topPixels;
+        if (under is not null)
+        {
+            under.Picture.CopyPixels(_underPixels, stride, 0);
+            PetBlend.Mix(_underPixels, _topPixels, mix, _mixedPixels);
+            pixels = _mixedPixels;
+        }
+        if (isRelit)
+        {
+            var map = top.LightMap ?? EvenLight;
+            var mapPixels = new byte[map.PixelWidth * map.PixelHeight * BytesPerPixel];
+            map.CopyPixels(mapPixels, map.PixelWidth * BytesPerPixel, 0);
+            PetBlend.Relight(pixels, width, height, mapPixels, map.PixelWidth, map.PixelHeight, _light, _litPixels);
+            pixels = _litPixels;
+            _litAt = Stopwatch.GetTimestamp();
+        }
+        _mixed.WritePixels(new Int32Rect(0, 0, width, height), pixels, stride, 0);
+        _image.Source = _mixed;
     }
 }

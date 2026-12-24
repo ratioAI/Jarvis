@@ -32,7 +32,7 @@ public enum TileKind
 
 /// <summary>
 /// Kachel für Spiele, Streaming, Web und System. Zeigt ein Bild, ein erzeugtes Cover, ein Symbol oder einen
-/// Schriftzug auf Markenfarbe. Bestätigen löst Click aus; der Sucher markiert den Fokus.
+/// Schriftzug auf Markenfarbe. Bestätigen löst Click aus; FocusFrame rahmt die gewählte ein.
 /// </summary>
 public sealed class Tile : Button
 {
@@ -50,17 +50,10 @@ public sealed class Tile : Button
     private static readonly DependencyPropertyKey KindKey = DependencyProperty.RegisterReadOnly(nameof(Kind), typeof(TileKind), typeof(Tile), new PropertyMetadata(TileKind.Painted));
     public static readonly DependencyProperty KindProperty = KindKey.DependencyProperty;
 
-    private const double CornerLength = 12;
-    private const double CornerThickness = 1.5;
-    /// <summary>Knapp außerhalb der Kachel, damit die Ecken ihre Rundung umrahmen, statt sie zu schneiden.</summary>
-    private const double CornerOutset = 6;
-    /// <summary>Erst beim ersten Zeichnen gebaut, weil die Farbe aus den Ressourcen der laufenden App kommt.</summary>
-    private static readonly Lazy<Pen> CornerPen = new(CreateCornerPen);
-
     public Tile()
     {
         ApplySize(TileShape.Portrait);
-        Viewfinder.SetIsTarget(this, true);
+        FocusFrame.SetIsTarget(this, true);
     }
 
     public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
@@ -76,9 +69,6 @@ public sealed class Tile : Button
     public string Badge { get => (string)GetValue(BadgeProperty); set => SetValue(BadgeProperty, value); }
     public TileKind Kind => (TileKind)GetValue(KindProperty);
 
-    /// <summary>Feine HUD-Ecken um die Kachel (Startbildschirm); mit Fokus übernimmt der Sucher ihren Platz.</summary>
-    public bool HasCorners { get; init; }
-
     /// <summary>Breite und Höhe je Form in Entwurfspixeln (1920×1080).</summary>
     public static Size SizeOf(TileShape shape) => shape switch
     {
@@ -88,28 +78,6 @@ public sealed class Tile : Button
         TileShape.Wide => new Size(260, 146),
         _ => new Size(180, 180),
     };
-
-    /// <summary>Gezeichnet unter der Vorlage; die Ecken liegen außerhalb der Kachel und werden deshalb nie verdeckt.</summary>
-    protected override void OnRender(DrawingContext drawingContext)
-    {
-        if (!HasCorners || IsKeyboardFocused) return;
-        var frame = new Rect(RenderSize);
-        frame.Inflate(CornerOutset, CornerOutset);
-        drawingContext.DrawGeometry(null, CornerPen.Value, Viewfinder.CreateCorners(frame, CornerLength));
-    }
-
-    protected override void OnIsKeyboardFocusedChanged(DependencyPropertyChangedEventArgs e)
-    {
-        base.OnIsKeyboardFocusedChanged(e);
-        if (HasCorners) InvalidateVisual();
-    }
-
-    private static Pen CreateCornerPen()
-    {
-        var pen = new Pen((Brush)Application.Current.FindResource("HudLineBrush"), CornerThickness);
-        pen.Freeze();
-        return pen;
-    }
 
     private static void OnShapeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((Tile)d).ApplySize((TileShape)e.NewValue);
 

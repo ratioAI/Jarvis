@@ -19,6 +19,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Jarvis.Core\Jarvis.Core.csproj" />
     <None Include="Samples\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Die Farbdateien der Oberfläche; PaletteTests prüft sie ohne WPF. -->
+    <None Include="..\..\src\Jarvis.App\Theme\Colors*.xaml" LinkBase="Theme" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -61,7 +61,7 @@ public sealed class PhonePairingSheet : ConsoleSheet
 
     public override IReadOnlyList<Hint> Hints { get; } = [new(UiAction.Back, "Schließen")];
 
-    /// <summary>Das Blatt hat keine Knöpfe; es nimmt selbst den Fokus, damit der Sucher nicht an der Kachel dahinter hängt.</summary>
+    /// <summary>Das Blatt hat keine Knöpfe; es nimmt selbst den Fokus, damit der Fokusrahmen nicht an der Kachel dahinter hängt.</summary>
     public override void OnShown() => Focus();
 
     public override void OnHidden()
@@ -109,8 +109,8 @@ public sealed class PhonePairingSheet : ConsoleSheet
         }
         geometry.Freeze();
 
-        var modules = new Path { Data = geometry };
-        modules.SetResourceReference(Shape.FillProperty, "InkBrush");
+        // Immer Schwarz auf Weiß, auch in der hellen Fassung: Umgekehrt lesen viele Handys den Code nicht.
+        var modules = new Path { Data = geometry, Fill = Brushes.Black };
         RenderOptions.SetEdgeMode(modules, EdgeMode.Aliased);
         double modulePx = Math.Max(1, Math.Floor(QrTargetSize / size));
         var canvas = new Canvas { Width = size, Height = size, LayoutTransform = new ScaleTransform(modulePx, modulePx) };

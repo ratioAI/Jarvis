@@ -1,16 +1,14 @@
 namespace Jarvis.Core.Pet;
 
 /// <summary>
-/// Hält dekodierte Bilder des Haustiers in einem begrenzten Speicher. Alle Folgen zusammen wären dekodiert
-/// mehrere hundert Megabyte groß, deshalb bleibt nur, was gerade gebraucht wird oder eben zu sehen war.
-/// Das Dekodieren kommt als Funktion herein; so laufen Grenze, Wunschliste und Fehlerfall ohne Oberfläche im Test.
-/// Threadsicher: Die Oberfläche fragt und bestellt, ein Arbeits-Thread ruft <see cref="DecodeNext"/>.
+/// Hält dekodierte Bilder des Haustiers in einem begrenzten Speicher: Es bleibt nur, was gerade gebraucht wird oder eben
+/// zu sehen war. Threadsicher: Die Oberfläche fragt und bestellt, ein Arbeits-Thread ruft <see cref="DecodeNext"/>.
 /// </summary>
 public sealed class FrameStore<T> where T : class
 {
     private readonly string _folder;
     private readonly long _maxBytes;
-    private readonly Func<string, (T Image, long Bytes)> _decode;
+    private readonly Func<PetFrame, string, (T Image, long Bytes)> _decode;
 
     private readonly object _gate = new();
     private readonly Dictionary<PetFrame, Entry> _frames = [];
@@ -21,7 +19,7 @@ public sealed class FrameStore<T> where T : class
     private int _generation;
     private bool _isDamaged;
 
-    public FrameStore(string folder, long maxBytes, Func<string, (T Image, long Bytes)> decode)
+    public FrameStore(string folder, long maxBytes, Func<PetFrame, string, (T Image, long Bytes)> decode)
     {
         _folder = folder;
         _maxBytes = maxBytes;
@@ -82,7 +80,7 @@ public sealed class FrameStore<T> where T : class
         long bytes;
         try
         {
-            (image, bytes) = _decode(path);
+            (image, bytes) = _decode(frame, path);
         }
         // Bewusst jede Ausnahme: Ein kaputtes Bild meldet sich je nach Schaden mit ganz verschiedenen Typen,
         // und eine unbehandelte Ausnahme auf dem Arbeits-Thread würde die Konsole beenden.

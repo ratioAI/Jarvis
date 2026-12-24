@@ -1,8 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
-using System.Net.NetworkInformation;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using Jarvis.App.Controls;
@@ -12,40 +10,51 @@ using Jarvis.Core.Intro;
 namespace Jarvis.App.Shell;
 
 /// <summary>
-/// Spielt das Intro beim Start über dem Startbildschirm, der darunter schon lädt. Die Zeitleiste folgt der Audioposition
-/// der Startmusik; ohne Musik zählt die Systemuhr, damit das Intro auch stumm sein Ende erreicht.
+/// Spielt den Start zur Startmusik: zeigt erst das dunkle Zimmer, führt die Lichter dann nach der Stelle im Lied und lässt
+/// es am Ende leiser werden; dann übernimmt es <see cref="HomeMusic"/>. Ohne Musik zählt die Systemuhr.
 /// </summary>
 public sealed class IntroPlayer
 {
-    /// <summary>Länger soll niemand auf Schwarz warten, etwa weil die Datei auf einem schlafenden Laufwerk liegt.</summary>
-    private static readonly TimeSpan MusicWaitLimit = TimeSpan.FromSeconds(2);
+    /// <summary>Länger soll niemand auf Musik oder Haustier warten, etwa weil die Dateien auf einem schlafenden Laufwerk liegen.</summary>
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(2);
+    /// <summary>So lange ist das dunkle Zimmer still zu sehen, bevor die Musik beginnt.</summary>
+    private static readonly TimeSpan DarkRoom = TimeSpan.FromSeconds(1.8);
+    private static readonly TimeSpan CurtainRaise = TimeSpan.FromSeconds(1.3);
     /// <summary>
     /// So weit darf die Musikuhr hinter der echten Zeit zurückbleiben, etwa weil die Ausgabe immer wieder stockt. Danach
-    /// endet das Intro nach der echten Zeit, denn bis zu seinem Ende schluckt es jede Eingabe.
+    /// zählt die echte Zeit, denn bis zur Landung kommt keine Eingabe durch.
     /// </summary>
     private static readonly TimeSpan MaxMusicClockLag = TimeSpan.FromSeconds(1);
-    /// <summary>Die Systemzeilen ändern sich selten; sie nur so oft zu lesen, hält jeden Frame schlank.</summary>
-    private static readonly TimeSpan StatusInterval = TimeSpan.FromMilliseconds(250);
-    private const string DateFormat = "dddd, d. MMMM yyyy";
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-    /// <summary>Bis die Musik bereit ist, steht nur der schwache Ring auf Schwarz; die Zahl der Einzähler-Striche kennt erst die Analyse.</summary>
-    private static readonly IntroFrame Darkness = default;
+
+    private static readonly TimeSpan MusicEnding = TimeSpan.FromSeconds(7);
+    private static readonly TimeSpan FadeWhenSkipped = TimeSpan.FromMilliseconds(600);
+    private static readonly TimeSpan FadeForOtherSound = TimeSpan.FromSeconds(1.5);
 
     private readonly ConsoleContext _context;
     private readonly MainWindow _window;
-    private readonly IntroView _view;
+    private readonly IntroStage _stage;
     private readonly Stopwatch _sinceBegin = Stopwatch.StartNew();
-    private ClockedTimeline? _timeline;
+    private readonly Stopwatch _sinceCurtain = new();
+    private readonly Stopwatch _sinceStart = new();
+    /// <summary>Jede Partitur beginnt im Dunkeln, das Bild dafür ist immer gleich.</summary>
+    private readonly IntroFrame _darkness = new IntroTimeline(IntroScore.From(null)).ComputeFrame(TimeSpan.Zero);
+    private Func<TimeSpan> _readMusicTime = () => TimeSpan.Zero;
+    private TimeSpan _startTime;
+    private IntroTimeline? _timeline;
     private StartMusic? _music;
-    private bool _isMusicCancelled;
-    private volatile bool _isNetworkUp;
-    private TimeSpan _statusReadAt;
+    private bool _hasTriedMusic;
+    private bool _isMusicOver;
+    private bool _hasHandedOver;
+    private bool _isSkipped;
+    private bool _hasLanded;
+    private bool _hasLeft;
 
     private IntroPlayer(ConsoleContext context, MainWindow window)
     {
         _context = context;
         _window = window;
-        _view = new IntroView(context.ReduceMotion);
+        _stage = new IntroStage(window);
+        window.Closed += (_, _) => ReleaseMusic();
     }
 
     /// <summary>Muss vor dem ersten Zeigen des Fensters kommen, damit der Startbildschirm nie ohne Intro aufblitzt.</summary>
@@ -54,155 +63,170 @@ public sealed class IntroPlayer
     private void Begin()
     {
         var settings = _context.Settings.Intro;
-        var now = DateTime.Now;
-        _view.SetGreeting(Greeting.Compose(now, settings.GreetingName), now.ToString(DateFormat, German));
-        _isNetworkUp = IsNetworkAvailable();
-        NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
-        ShowStatus();
-        _view.Render(Darkness);
-        _window.ShowIntro(_view);
+        ShowDarkRoom();
+        // Wann es aufwacht, steht erst mit der Musik fest; bis dahin schläft das Haustier.
+        _context.Opening = new Opening(IntroScore.From(null), () => _sinceCurtain.Elapsed);
 
-        var gate = _context.Input.Intro;
-        gate.SkipRequested += OnSkipRequested;
-        gate.Begin();
-        _context.FadeOutStartMusic = FadeOutMusic;
-        _window.Closed += (_, _) => ReleaseMusic();
+        _context.Input.Intro.SkipRequested += OnSkipRequested;
+        _context.Input.Intro.Begin();
+        _context.FadeOutStartMusic = () => SilenceMusic(FadeForOtherSound);
         CompositionTarget.Rendering += OnRendering;
-        _ = LoadMusicAsync(settings.MusicPath, settings.MusicVolumePercent);
+        // Über den Dispatcher, damit nach dem Laden wieder der UI-Thread dran ist, egal von wo der Aufruf kommt.
+        _window.Dispatcher.InvokeAsync(PrepareRoomAsync);
+        _window.Dispatcher.InvokeAsync(() => LoadMusicAsync(settings.MusicPath, settings.MusicVolumePercent));
     }
 
-    /// <summary>Analyse und Gerät brauchen bis zu einigen hundert Millisekunden; das Bild bleibt dabei flüssig schwarz.</summary>
+    /// <summary>Der Vorhang geht auf, sobald die Lichter geladen sind und das Haustier an seinem Platz liegt.</summary>
+    private async Task PrepareRoomAsync()
+    {
+        var petOrLimit = Task.WhenAny(_context.PetLoading, Task.Delay(WaitLimit));
+        var images = await LoadAsync("Lichter", RoomLights.LoadImages);
+        // Wer sofort überspringt, ist schon auf dem Startbildschirm; die Lichter deckten ihn sonst dauerhaft zu.
+        if (_hasLeft) return;
+        if (images is not null) _stage.SetLights(images);
+        await petOrLimit;
+        _sinceCurtain.Start();
+    }
+
+    /// <summary>Analyse und Gerät brauchen bis zu einigen hundert Millisekunden; das Bild bleibt dabei flüssig.</summary>
     private async Task LoadMusicAsync(string? path, int volumePercent)
     {
-        StartMusic? music;
+        var music = await LoadAsync("Startmusik", () => StartMusic.TryOpen(path, volumePercent, _context.Log));
+        _hasTriedMusic = true;
+        if (music is null) return;
+        if (_timeline is null && !_isMusicOver)
+        {
+            _music = music;
+            return;
+        }
+        // Zu spät: Der Start läuft schon ohne sie, und mitten hinein passte kein Anschlag mehr zum Bild.
+        if (!_isMusicOver) _context.Log.Write("Startmusik kam zu spät, der Start läuft stumm");
+        music.Dispose();
+    }
+
+    /// <summary>
+    /// Erwartbare Fehler fangen die Lader selbst ab. Was hier ankommt, ist ein Fehler im Code; er gehört ins Protokoll, soll
+    /// aber nicht den Start der Konsole kosten.
+    /// </summary>
+    private async Task<T?> LoadAsync<T>(string what, Func<T?> load) where T : class
+    {
         try
         {
-            music = await Task.Run(() => StartMusic.TryOpen(path, volumePercent, _context.Log));
+            return await Task.Run(load);
         }
         catch (Exception ex)
         {
-            // Erwartbare Fehler fängt TryOpen selbst ab; was hier ankommt, ist ein Fehler im Code. Er gehört ins Protokoll,
-            // soll aber nicht den Start der Konsole kosten, deshalb läuft das Intro dann stumm.
-            _context.Log.Write($"Startmusik nicht geladen: {ex}");
-            music = null;
+            _context.Log.Write($"{what} nicht geladen: {ex}");
+            return null;
         }
-        OnMusicLoaded(music);
-    }
-
-    /// <summary>Kommt die Musik erst nach dem Start der Zeitleiste, spielt sie nur noch für den Startbildschirm.</summary>
-    private void OnMusicLoaded(StartMusic? music)
-    {
-        if (music is null)
-        {
-            if (_timeline is null) StartSilentTimeline();
-            return;
-        }
-        if (_isMusicCancelled)
-        {
-            music.Dispose();
-            return;
-        }
-        _music = music;
-        if (_timeline is null) StartTimeline(music.Cues, () => music.Position);
-        music.Play();
     }
 
     private void OnRendering(object? sender, EventArgs e)
     {
         if (_timeline is null)
         {
-            if (_sinceBegin.Elapsed < MusicWaitLimit) return;
-            StartSilentTimeline();
+            bool isWaitingForMusic = !_hasTriedMusic && _sinceBegin.Elapsed < WaitLimit;
+            if (_sinceCurtain.Elapsed < DarkRoom || isWaitingForMusic)
+            {
+                ShowDarkRoom();
+                return;
+            }
+            Start();
         }
-        RefreshStatus();
-        var frame = _timeline.ReadFrame();
-        _view.Render(frame);
-        if (frame.Exit > 0) _window.RevealStageUnderIntro();
-        if (frame.IsFinished) Finish();
+        var time = ReadTime();
+        var frame = _timeline.ComputeFrame(time);
+        _stage.Render(frame);
+        if (!_hasLanded && _timeline.HasLandedAt(time)) Land();
+        if (time.TotalSeconds >= _timeline.Score.Finale) HandOverMusic(MusicEnding);
+        if (frame.IsFinished && frame.SinceTakeoff >= HomeEntrance.LengthSeconds) Finish();
     }
 
-    /// <summary>Vor dem Laden der Musik gibt es noch keine Zeitleiste; das Intro endet dann stumm, und die Musik kommt nach.</summary>
+    private void ShowDarkRoom() =>
+        _stage.Render(_darkness with { Curtain = 1 - Ease.InOut(_sinceCurtain.Elapsed / CurtainRaise) });
+
     private void OnSkipRequested()
     {
-        if (_timeline is null) StartSilentTimeline();
-        _timeline.Skip();
+        bool isDark = _timeline is null;
+        if (_timeline is null) StartSilently();
+        // Aus dem Dunkeln muss sich kein Vorhang erst schließen, der Startbildschirm kommt dann sofort.
+        if (!_timeline.SkipAt(isDark ? ReadTime() - IntroTimeline.CurtainClose : ReadTime())) return;
+        _isSkipped = true;
+        // Im Dunkeln hat das Lied noch nicht begonnen; dann fängt es auf dem Startbildschirm von selbst leise an.
+        if (isDark) ReleaseMusic();
+        HandOverMusic(FadeWhenSkipped);
+    }
+
+    private void Land()
+    {
+        _hasLanded = true;
+        // Wer überspringt, will den fertigen Startbildschirm sehen, und dort sitzt das Haustier schon.
+        if (_isSkipped) _context.Opening = null;
+        _context.Input.Intro.SkipRequested -= OnSkipRequested;
+        _context.Input.Intro.Finish();
+        _stage.Land();
     }
 
     private void Finish()
     {
         CompositionTarget.Rendering -= OnRendering;
-        NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
-        var gate = _context.Input.Intro;
-        gate.SkipRequested -= OnSkipRequested;
-        gate.Finish();
-        _window.HideIntro();
+        _hasLeft = true;
+        _stage.Leave();
     }
 
     [MemberNotNull(nameof(_timeline))]
-    private void StartSilentTimeline()
+    private void Start()
     {
-        var silence = Stopwatch.StartNew();
-        StartTimeline(cues: null, () => silence.Elapsed);
+        if (_music is not { } music)
+        {
+            StartSilently();
+            return;
+        }
+        Start(music.Cues, music.Cues.Start, () => music.Position);
+        _context.Log.Write($"Startmusik: {music.Cues.Strikes.Count} Anschläge erkannt, großer Einsatz bei {_timeline.Score.Ignition:0.0} s, Ausklang ab {_timeline.Score.Finale:0.0} s");
+        music.Play();
     }
 
     [MemberNotNull(nameof(_timeline))]
-    private void StartTimeline(MusicCues? cues, Func<TimeSpan> clock) =>
-        _timeline = new ClockedTimeline(new IntroTimeline(cues, _context.ReduceMotion), clock);
+    private void StartSilently() => Start(cues: null, TimeSpan.Zero, () => _sinceStart.Elapsed);
+
+    [MemberNotNull(nameof(_timeline))]
+    private void Start(MusicCues? cues, TimeSpan startTime, Func<TimeSpan> readMusicTime)
+    {
+        _timeline = new IntroTimeline(IntroScore.From(cues));
+        _startTime = startTime;
+        _readMusicTime = readMusicTime;
+        _sinceStart.Start();
+        _context.Opening = new Opening(_timeline.Score, ReadTime);
+    }
+
+    private TimeSpan ReadTime()
+    {
+        var music = _readMusicTime();
+        var latest = _startTime + _sinceStart.Elapsed - MaxMusicClockLag;
+        return music > latest ? music : latest;
+    }
+
+    /// <summary>Der Auftritt der Musik ist vorbei; ab hier läuft sie leise weiter oder klingt aus. Nur der erste Aufruf zählt.</summary>
+    private void HandOverMusic(TimeSpan length)
+    {
+        if (_hasHandedOver) return;
+        _hasHandedOver = _isMusicOver = true;
+        _context.FadeOutStartMusic = _context.HomeMusic.MakeRoom;
+        _context.HomeMusic.TakeOver(_music, length);
+        _music = null;
+    }
 
     /// <summary>Vor dem Laden gilt das Ausblenden auch für Musik, die erst noch kommt.</summary>
-    private void FadeOutMusic()
+    private void SilenceMusic(TimeSpan length)
     {
-        _isMusicCancelled = true;
-        _music?.FadeOut();
+        _isMusicOver = true;
+        _music?.FadeOut(length);
     }
 
     private void ReleaseMusic()
     {
-        _isMusicCancelled = true;
+        _isMusicOver = true;
         _music?.Dispose();
-    }
-
-    private void RefreshStatus()
-    {
-        if (_sinceBegin.Elapsed - _statusReadAt >= StatusInterval) ShowStatus();
-    }
-
-    /// <summary>Solange der erste Scan läuft, meldet die Bibliothek „wird geladen“ statt einer falschen Null.</summary>
-    private void ShowStatus()
-    {
-        _statusReadAt = _sinceBegin.Elapsed;
-        var library = _context.Library;
-        _view.SetStatus(IntroStatus.DescribeLines(_context.Pads.Pads.Count, library.HasScanned ? library.Games.Count : null,
-            _context.Vpn.Current, _isNetworkUp, _context.Updates.CurrentVersion.ToString()));
-    }
-
-    /// <summary>Kommt aus einem Thread des Netzwerkdienstes; der nächste Frame liest den Wert.</summary>
-    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e) => _isNetworkUp = e.IsAvailable;
-
-    private static bool IsNetworkAvailable()
-    {
-        try
-        {
-            return NetworkInterface.GetIsNetworkAvailable();
-        }
-        catch (NetworkInformationException)
-        {
-            // Ohne lesbare Netzwerkliste kann die Konsole kein Netz nutzen, deshalb meldet die Zeile es als getrennt.
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Die Zeitleiste mit der Uhr, der sie folgt, damit Zeichnen und Überspringen dieselbe Zeit lesen. Die echte Zeit
-    /// begrenzt beide: Auch ein Überspringen auf einer hängenden Uhr endet spätestens kurz danach.
-    /// </summary>
-    private sealed class ClockedTimeline(IntroTimeline timeline, Func<TimeSpan> clock)
-    {
-        private readonly Stopwatch _sinceStart = Stopwatch.StartNew();
-
-        public IntroFrame ReadFrame() =>
-            timeline.ComputeFrame(_sinceStart.Elapsed > timeline.End + MaxMusicClockLag ? timeline.End : clock());
-
-        public void Skip() => timeline.SkipAt(clock());
+        _music = null;
     }
 }

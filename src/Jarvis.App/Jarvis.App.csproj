@@ -35,6 +35,9 @@
     <Resource Include="Assets\jarvis.ico" />
     <!-- Flaggen aus flag-icons (MIT), dieselben wie in Ratio VPN. -->
     <Resource Include="Assets\Flags\*.png" />
+    <Resource Include="Assets\Pet\*.ps" />
+    <Resource Include="Assets\Room\*.jpg" />
+    <Resource Include="Assets\Room\Lights\*.jpg" />
     <None Include="Assets\Flags\LICENSE.txt" Link="LICENSE-flag-icons.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

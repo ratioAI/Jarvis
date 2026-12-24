@@ -79,7 +79,7 @@ public sealed class FrameStoreTests
     }
 
     private FrameStore<string> Store(long maxBytes, string? failOn = null) =>
-        new("pet", maxBytes, path =>
+        new("pet", maxBytes, (_, path) =>
         {
             _decoded.Add(path);
             return path == failOn ? throw new InvalidOperationException("kaputt") : (path, 100L);

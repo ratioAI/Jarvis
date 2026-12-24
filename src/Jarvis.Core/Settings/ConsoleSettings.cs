@@ -58,8 +58,16 @@ public sealed class SoundSettings
     public int LipSyncDelayMs { get; set; }
 }
 
+/// <summary>Farbfassung der Oberfläche: das Katzenzimmer am Abend oder am Tag.</summary>
+public enum ConsoleLook
+{
+    Dark,
+    Light,
+}
+
 public sealed class DisplaySettings
 {
+    public ConsoleLook Look { get; set; } = ConsoleLook.Dark;
     public int Width { get; set; } = 1920;
     public int Height { get; set; } = 1080;
     public int RefreshRate { get; set; } = 60;
@@ -146,8 +154,8 @@ public sealed class IntroSettings
     /// <summary>Eigene Musikdatei für das Intro; null = Intro ohne Musik, weil die Konsole kein Lied mitliefert.</summary>
     public string? MusicPath { get; set; }
     public int MusicVolumePercent { get; set; } = 80;
-    /// <summary>Name hinter der Begrüßung; leer = nur die Tageszeit.</summary>
-    public string? GreetingName { get; set; }
+    /// <summary>Nach dem Start läuft das Lied auf dem Startbildschirm leise weiter, statt auszuklingen.</summary>
+    public bool PlaysOnQuietly { get; set; } = true;
 }
 
 public sealed class PetSettings

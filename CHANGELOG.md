@@ -6,15 +6,18 @@ Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachan
 
 ### Neu
 
-- Intro nach dem Anmelden: Ringe, Raster, Systemzeilen, Schriftzug und Begrüßung nach Tageszeit. Mit eigener Musikdatei zündet es auf dem ersten lauten Schlag, die leisen Schläge davor laufen als Einzähler mit. A, B oder Home überspringen. Einstellbar unter Einstellungen → Ton; nach einem Neustart durch den Wächter kommt kein Intro.
-- Die Startmusik läuft auf dem Startbildschirm weiter und blendet beim Start eines Spiels, von Streaming, Browser, Desktop-Modus oder Ein/Aus aus.
-- Haustier auf dem Startbildschirm: Jarvis spielt eigene Bildfolgen aus dem Ordner `pet` ab. Es sitzt neben dem Titel, schaut zu Meldungen hoch, läuft umher, spielt mit einem Ball und schläft vor „Bildschirm aus“ in fünf Haltungen ein. Schalter unter Einstellungen → System; ohne den Ordner ändert sich nichts.
+- Intro nach dem Anmelden: Im dunklen Katzenzimmer gehen die Lichterketten im Takt der Musik an und aus. Auf dem großen Einsatz leuchtet alles und das Haustier wacht auf; nach 30 bis 40 Sekunden bleibt das Licht gleichmäßig an, und der Startbildschirm erscheint. Takt und Einsatz erkennt Jarvis in jeder eigenen Musikdatei selbst. Jede Taste außer den Richtungen überspringt. Einstellbar unter Einstellungen → Ton; nach einem Neustart durch den Wächter kommt kein Intro.
+- Die Startmusik läuft nach dem Intro in der Konsole leise weiter. Startet ein Spiel, Streaming, der Browser, der Desktop-Modus oder Ein/Aus, blendet sie aus; danach geht sie an derselben Stelle weiter. Abschaltbar unter Einstellungen → Ton.
+- Zwei Aussehen unter Einstellungen → Bild: „Dunkel“ und „Hell“. Der Wechsel gilt sofort.
+- Haustier auf dem Startbildschirm: Jarvis spielt eigene Bildfolgen aus dem Ordner `pet` ab. Es wacht beim Start mit den Lichtern auf, schaut sich um und legt sich wieder hin, sitzt später neben dem Titel, schaut zu Meldungen hoch, läuft umher und schläft vor „Bildschirm aus“ in fünf Haltungen ein. Für das Zimmer am Abend und am Tag kann es eigene Bilder mit passendem Licht, Schatten und Spiegelung geben; beim Start fällt das Licht der Lichterketten auf sein Fell. Die Grafikkarte rechnet Zwischenbilder, damit es sich so flüssig bewegt, wie der Bildschirm zeigen kann. Schalter unter Einstellungen → System; ohne den Ordner ändert sich nichts.
 - Updates kommen von selbst: Jarvis sucht nach dem Start und alle zwei Stunden, lädt außerhalb von Spielen und Streaming und startet zum Installieren neu, wenn der Startbildschirm drei Minuten unbenutzt ist. Sonst kommt das Update beim nächsten Anmelden. Abschaltbar unter Einstellungen → System. Eine Version, die der Wächter wegen Abstürzen zurückgeholt hat, kommt nicht von selbst wieder.
 
 ### Geändert
 
-- Akzentfarbe überall Cyan statt Indigo, auch in den Einstellungen, an den Schaltern und auf der Handy-Tastatur.
-- Startbildschirm und obere Leiste im HUD-Look: feines Raster mit Scanlinie im Hintergrund, Reihentitel mit Linie, Ecken an den Kacheln. Die Leiste zeigt CPU- und RAM-Last, Uhrzeit mit Sekundenring und Datum.
+- Neuer Hintergrund: ein weihnachtliches Katzenzimmer mit Tannenbaum, Kratzbaum, Fensterbank und Lichterketten, die sich im Holzboden spiegeln. Das dunkle Aussehen zeigt es am Abend, das helle am Tag. Auf Seiten mit viel Text ist es unscharf.
+- Warme Farben statt Indigo, auch in den Einstellungen, an den Schaltern und auf der Handy-Tastatur. In der Bedienung steht kräftige Farbe nur noch für Zustände wie „verbunden“ oder „Akku schwach“.
+- Neues Programmsymbol.
+- Die obere Leiste zeigt CPU- und RAM-Last, Uhrzeit mit Sekundenring und Datum. Der Name „Jarvis“ steht dort nicht mehr.
 
 ## [0.2.0] – 2026-12-16
 

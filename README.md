@@ -90,8 +90,8 @@ Von Hand bleibt danach:
 
 Links stehen die Bereiche Ton, Bild, Controller, Netzwerk, VPN, Bibliothek und System, rechts ihre Zeilen. Rechts oder A wechselt in die Zeilen, B zurück zu den Bereichen, L/R springen zum vorigen oder nächsten Bereich. Bei `◀ Wert ▶` ändern links/rechts den Wert, ein Schalter wechselt mit A, `›` öffnet oder startet etwas. Steht ein ⓘ hinter der Bezeichnung, zeigt − die Erklärung.
 
-- **Ton:** Ausgabegerät (wird Windows-Standard für alle Rollen), Lautstärke (A schaltet stumm), Lippensynchron-Verzögerung über Equalizer APO, Klänge der Oberfläche, Intro und Startmusik.
-- **Bild:** Auflösung und Bildrate werden erst mit A angewendet. Danach fragt die Konsole „Behalten?“; ohne Antwort ist nach 15 Sekunden der alte Modus zurück. Gespeichert wird der neue Modus erst mit „Ja“.
+- **Ton:** Ausgabegerät (wird Windows-Standard für alle Rollen), Lautstärke (A schaltet stumm), Lippensynchron-Verzögerung über Equalizer APO, Klänge der Oberfläche, Intro, Startmusik und ob das Lied danach leise weiterläuft.
+- **Bild:** „Aussehen“ wechselt sofort zwischen „Dunkel“ (das Katzenzimmer am Abend) und „Hell“ (dasselbe Zimmer am Tag). Das Intro spielt immer am Abend. Auflösung und Bildrate werden erst mit A angewendet. Danach fragt die Konsole „Behalten?“; ohne Antwort ist nach 15 Sekunden der alte Modus zurück. Gespeichert wird der neue Modus erst mit „Ja“.
 - **Controller:** A/B tauschen, Joy-Cons zusammen oder getrennt, verbundene Controller mit Akkustand, neue Controller per Bluetooth koppeln (Y sucht neu).
 - **Netzwerk:** WLANs in Reichweite; A verbindet, bei gesicherten Netzen nach dem Passwort. Ein leeres Passwort nimmt ein gespeichertes Profil.
 - **VPN:** Land für Browser und obere Leiste, Status, Tunnel, IP und der Kill-Switch von Ratio VPN (Ausschalten nur nach Rückfrage).
@@ -100,39 +100,45 @@ Links stehen die Bereiche Ton, Bild, Controller, Netzwerk, VPN, Bibliothek und S
 
 ## Intro und Startmusik
 
-Nach dem Anmelden spielt Jarvis ein kurzes Intro über dem Startbildschirm: Ringe zünden, ein Raster baut sich auf, die Zeilen zu Controllern, Bibliothek, VPN, Netzwerk und Version laufen ein, dann folgen Schriftzug und Begrüßung. Ein Lied bringt Jarvis nicht mit; die Musik ist eine eigene Datei.
+Nach dem Anmelden ist das Katzenzimmer dunkel, und das Haustier schläft eingerollt auf dem Teppich. Mit der Musik springt das Licht im Takt von einer Lichterkette zur nächsten, davor ist das Haustier nur ein dunkler Umriss. Auf dem großen Einsatz leuchtet alles: Das Haustier schreckt hoch, steht auf, schaut sich um und dann dem Zuschauer in die Augen, während sich die Lichter weiter im Takt abwechseln. Dann wird das Lied leise, das Weihnachtslicht bleibt gleichmäßig an, das Haustier legt sich wieder hin und die Spiele erscheinen. Ein Lied bringt Jarvis nicht mit; die Musik ist eine eigene Datei.
 
-- **Takt:** Jarvis sucht in den ersten 20 Sekunden der Datei den ersten lauten Schlag und zündet das Intro genau darauf. Leise Schläge davor laufen als Einzähler mit. Ohne Datei oder ohne Schlag in den ersten 8 Sekunden zündet es nach 1,2 Sekunden.
-- **Dauer:** etwa 6,5 Sekunden ab dem Schlag. A, B oder Home überspringen; andere Tasten wirken während des Intros nicht.
-- **Musik danach:** Sie läuft auf dem Startbildschirm weiter und blendet aus, sobald ein Spiel, Streaming, der Browser, der Desktop-Modus oder Ein/Aus startet.
+- **Takt:** Jarvis sucht in den ersten 45 Sekunden der Datei alle Schläge, den großen Einsatz und das Tempo. Vor dem Einsatz schaltet jeder Schlag ein anderes Licht, danach folgen die Lichter dem Tempo, auch wenn die Band kurz aussetzt. Liegt der Einsatz weniger als 5 oder mehr als 15 Sekunden hinter dem ersten Schlag, nimmt Jarvis den Schlag, der 8 Sekunden danach am nächsten liegt. Stille am Anfang der Datei überspringt es.
+- **Dauer:** Gut 21 Sekunden nach dem Einsatz wird das Lied leiser, gut 3 Sekunden später ist der Startbildschirm bedienbar. Je nach Lied dauert das 30 bis 40 Sekunden, ohne Musik 16. Jede Taste springt sofort zum Startbildschirm, nur Richtungen nicht.
+- **Musik danach:** Innerhalb von sieben Sekunden sinkt das Lied auf ein Fünftel der eingestellten Lautstärke und läuft so weiter, am Ende wieder von vorn. Nach dem Überspringen dauert das eine halbe Sekunde. Startet ein Spiel, Streaming, der Browser, der Desktop-Modus oder Ein/Aus, ist es nach anderthalb Sekunden still. Zurück auf der Konsole geht es nach einigen Sekunden an derselben Stelle weiter, aber erst, wenn auch im Hintergrund kein Spiel, kein Streaming und kein Tab mit Ton mehr läuft. Fehlt das Audiogerät, versucht Jarvis es nach 30 Sekunden erneut und dann in immer größeren Abständen.
 - **Einstellungen → Ton:**
   - „Intro beim Start“ schaltet das Intro ab oder an.
   - „Startmusik“ nimmt MP3, M4A, WAV, WMA, AAC oder FLAC. Wer den Dateidialog ohne Auswahl verlässt (B in der Laufwerksliste), wird gefragt, ob die bisherige Musik entfernt werden soll.
-  - „Musiklautstärke“ gilt ab dem nächsten Start.
-  - „Name für die Begrüßung“ ist optional; leer grüßt Jarvis nur nach Tageszeit.
+  - „Musiklautstärke“ gilt für das Intro und, sofort hörbar, für das leise Weiterspielen.
+  - „Leise weiterspielen“ lässt das Lied in der Konsole weiterlaufen, auch wenn das Intro ausgeschaltet ist oder nach einem Neustart entfällt. Ausgeschaltet klingt es nach dem Intro aus.
 - Startet der Wächter die Konsole neu, kommt kein Intro.
-- Fehlt die Datei, ist sie beschädigt oder kopiergeschützt oder gibt es kein Audiogerät, läuft das Intro still. Der Grund steht in `logs\konsole.log`.
+- Fehlt die Datei, ist sie beschädigt oder kopiergeschützt oder gibt es kein Audiogerät, läuft eine kürzere Fassung ohne Ton. Das gilt auch, wenn sie nach zwei Sekunden noch nicht geladen ist. Der Grund steht in `logs\konsole.log`.
 
 ## Haustier
 
-Jarvis kann auf dem Startbildschirm ein Haustier zeigen, das rechts neben dem Titel sitzt. Bilder dafür bringt Jarvis nicht mit: Es spielt vorgerenderte Bildfolgen aus dem Ordner `%LocalAppData%\Jarvis\pet\` ab. Den Ordner legt man von Hand an. Jarvis schreibt nie hinein, und Updates lassen ihn stehen.
+Jarvis kann auf dem Startbildschirm ein Haustier zeigen, das rechts neben dem Titel auf dem Teppich sitzt. Das Zimmer gehört zu Jarvis, die Bilder des Tiers nicht: Jarvis spielt vorgerenderte Bildfolgen aus dem Ordner `%LocalAppData%\Jarvis\pet\` ab. Den Ordner legt man von Hand an. Jarvis schreibt nie hinein, und Updates lassen ihn stehen.
 
-- **Aufbau:** `pet.json` beschreibt die Folgen, daneben liegt je Folge ein Ordner mit `0001.png`, `0002.png` und so weiter (PNG mit Alpha, alle gleich groß).
+- **Aufbau:** `pet.json` beschreibt die Folgen. Neben der Datei liegt je Aussehen ein Ordner, darin je Folge ein Ordner mit `0001.png`, `0002.png` und so weiter (PNG mit Alpha, alle gleich groß).
 
   ```json
-  { "version": 1, "fps": 12, "width": 1040, "height": 760, "feet_y": 723, "height_px": 600,
-    "clips": [ { "name": "sit", "frames": 64, "loop": true, "hold": null, "start": "sit", "end": "sit" } ] }
+  { "version": 1, "fps": 12, "width": 1040, "height": 1120, "feet_y": 723, "height_px": 599,
+    "looks": ["evening", "day"], "light": { "width": 260, "height": 280 }, "motion": { "width": 130, "height": 140 },
+    "clips": [ { "name": "blink", "frames": 5, "loop": false, "hold": null, "start": "sit", "end": "sit", "lit": true,
+                 "motion": [1.5, 2.5, 3, 1.2, 0] } ] }
   ```
 
   `feet_y` ist die Bildzeile der Pfotenunterkante, `height_px` die Höhe des Tiers im Ruhebild; daraus rechnet Jarvis Größe und Lage. `hold` nennt das Bild, auf dem eine Folge stehen bleibt, solange ihr Anlass andauert. `start` und `end` sagen, in welcher Haltung eine Folge beginnt und endet. Zu jeder Haltung gehört eine Schleife mit demselben Namen.
 
   Läuft das Tier in einer Folge umher, nennt `x` je Bild, um wie viele Bildpunkte es neben seinem Platz ist. Kommt ein Ball vor, steht in `ball` je Bild `[Spalte, Zeile, Ballbild]` oder `null`. Der Ball hat eigene quadratische Bilder im Ordner `ball_frames`; ganz oben in `pet.json` steht dafür zum Beispiel `"ball": { "frames": 24, "size": 72 }`.
+- **Flüssige Bewegung:** Aus zwölf Bildern je Sekunde rechnet die Grafikkarte so viele Zwischenbilder, wie der Bildschirm zeigen kann. Dafür liegt neben `0001.png` die Karte `0001-motion.png` in der Größe aus `motion`. Sie gilt für die Mitte des Wegs zum nächsten Bild: Rot und Grün sagen, wie weit sich diese Stelle nach rechts und nach unten bewegt (128 heißt gar nicht), Blau, ob sie nur im ersten Bild (0) oder nur im zweiten (255) zu sehen ist. Wie viele Bildpunkte der volle Ausschlag ist, steht je Bild in `motion` der Folge; bei 0 bewegt sich nichts, und die Karte entfällt. Ohne Karten springt das Tier von Bild zu Bild.
+- **Licht:** Jarvis zeichnet weder Schatten noch Spiegelung, beides gehört mit in die Bilder. Unter der Pfotenlinie ist deshalb Platz für den Boden.
+  - `looks` nennt die Ordner für die beiden Zimmer: `evening` für das Aussehen „Dunkel“, `day` für „Hell“. Nennt es nur einen, gelten seine Bilder für beide. Ohne `looks` liegen die Folgen direkt neben `pet.json`.
+  - Für den Start kann eine Folge Lichtkarten mitbringen, damit jede Lichterkette aus ihrer Richtung auf das Fell fällt. Dann steht `lit` auf `true`, neben `0001.png` liegt `0001-light.png` in der Größe aus `light`. Rot sagt, wie viel des Lichts an dieser Stelle von hinten kommt, Grün von links, Blau aus der Nähe; der Rest kommt von vorn. Ohne Karte wird das ganze Bild gleichmäßig heller und dunkler.
 - **Folgen:** Nur `sit` muss da sein. Fehlt eine andere, wird sie nie gewählt; fehlt eine, ohne die es aus einer Haltung nicht mehr herauskäme, nimmt es diese Haltung gar nicht erst ein.
 
   | Haltung | Folgen darin | Wege hinaus |
   |---|---|---|
   | `sit`: sitzt | `blink`, `slow_blink`, `lick_nose`, `tail_twitch`, `look_at_you`, `turn_left`, `turn_right`, `look_up`, `stroll`, `ball` | `lie_down` nach `lie`, `stand_up` nach `stand` |
-  | `stand`: steht | `circle`, `arch`, `bow` | `lower` nach `lie`, `sit_down` nach `sit` |
+  | `stand`: steht | `look_around`, `circle`, `arch`, `bow` | `lower` nach `lie`, `sit_down` nach `sit` |
   | `lie`: liegt wach auf den Pfoten | `stretch_lie`, `ball_lie` | `sit_up` nach `sit`, `fall_asleep` nach `sleep`, `tuck_paws` nach `loaf`, `curl_up` nach `curl`, `roll_over` und `flop_over` nach `side_up` |
   | `sleep`: schläft auf den Pfoten | `sleep_ear` | `wake` und `startle_lying` nach `lie` |
   | `loaf`: döst mit untergeschlagenen Pfoten | `loaf_ear` | `untuck_paws` und `startle_loaf` nach `lie` |
@@ -141,9 +147,10 @@ Jarvis kann auf dem Startbildschirm ein Haustier zeigen, das rechts neben dem Ti
   | `side`: schläft auf der Seite | `side_ear` | `wake_side` und `startle_side` nach `side_up` |
   | `back`: schläft auf dem Rücken | `back_ear` | `wake_back` und `startle_back` nach `side_up` |
 
+- **Beim Start:** Es schläft eingerollt, bis die Lichter angehen, und schreckt dann hoch. Dafür braucht es `curl`, `startle_curl` und `sit_up`; fehlt eine davon, sitzt es einfach da. Danach steht es mit `stand_up` auf, schaut sich mit `look_around` um und blickt am Ende dieser Folge in die Kamera; ist noch Zeit, macht es einen Buckel (`arch`). Wird das Lied leise, legt es sich mit `circle` und `lower` wieder hin. Kann es nicht aufstehen, schaut es im Sitzen zu (`look_up`, `turn_left`, `turn_right`) und legt sich mit `lie_down` hin.
 - **Verhalten:** Das Haustier sitzt und macht alle paar Sekunden eine kleine Bewegung. Nach 20 Sekunden ohne Eingabe dreht der nächste Tastendruck seinen Kopf. Sitzt es, schaut es bei einer Meldung hoch, bis sie weg ist. Alle paar Minuten legt es sich für etwa eine Minute wach hin; vorher tretelt es oder steht auf und dreht sich im Kreis. Manchmal geht es stattdessen spazieren oder läuft einem Ball nach, dabei kommt es am Titel vorbei. Liegt es, angelt es ab und zu nach dem Ball.
 - **Schlaf:** Eine Minute vor „Bildschirm aus“ legt es sich schlafen: auf den Pfoten, mit untergeschlagenen Pfoten, eingerollt, auf der Seite oder auf dem Rücken, alles gleich oft. Ein Tastendruck schreckt es auf, ebenso das zurückkehrende Bild; danach steht es auf oder schläft weiter. Eine Meldung weckt es sanft, und nach einigen Minuten wacht es von selbst auf. Danach streckt es sich manchmal.
-- **Nur auf dem Startbildschirm:** In anderen Seiten, im Home-Overlay, während Spielen und Streaming ist es weg, und es wird nichts abgespielt.
+- **Nur auf dem Startbildschirm:** Dort bleibt es immer zu sehen, auch hinter dem Home-Overlay. Auf anderen Seiten und hinter Spielen und Streaming ist es weg, und es wird nichts abgespielt.
 - **Schalter:** Einstellungen → System → „Haustier“. Die Zeile erscheint nur, wenn der Ordner `pet\` existiert.
 - **Fehler:** Fehlt der Ordner, fehlt ein Bild oder ist eines beschädigt, bleibt das Haustier weg. Der Grund steht in `logs\konsole.log`.
 - **Ausprobieren ohne eigene Bilder:** `Jarvis.Preview.exe --platzhalter <Ordner>` schreibt eine einfache Figur mit allen Folgen in einen leeren Ordner. Dessen Inhalt nach `pet\` kopieren.
@@ -312,11 +319,13 @@ src/Jarvis.Core/             plattformunabhängiger Kern, unter Linux testbar
   Audio/  Display/  Power/   Lautstärke, Equalizer-APO-Datei, Bildschirmmodi, Bildschirm aus
   Library/  Settings/        Spiele, Einstellungen, atomares Speichern
   Updates/  Watchdog/        Release-Liste, Signatur, Update einspielen, Neustart-Regel
+  Intro/                     Start: Anschläge und Takt erkennen, Lichter schalten, Bild zu jeder Zeit
   Pet/                       Haustier: Beschreibung lesen, Ablauf, Bildspeicher
 src/Jarvis.App/              WPF-Oberfläche und Windows-Anbindung
   Shell/  Pages/  Controls/  Fenster, Seiten, Steuerelemente
   Overlay/  Services/        Home-Overlay, Dienste mit Demo-Varianten
   Pet/                       Haustier: Ebene auf der Bühne, Abspieler
+  Theme/  Assets/            Farben für Dunkel und Hell, Schriften, Zimmerbilder, Symbol
   Windows/                   Win32-Aufrufe
 src/Jarvis.Watchdog/         Wächter und Shell, ohne Fenster
 tests/Jarvis.Tests/          xUnit, Beispieldateien unter Samples/
@@ -334,7 +343,9 @@ dotnet test tests/Jarvis.Tests
 Die Tests laufen auch unter Linux. Die Vorschau rendert alle Bildschirme mit Demo-Daten:
 
 ```
-Jarvis.Preview.exe <Ausgabeordner> [Szene]
+Jarvis.Preview.exe [--hell] <Ausgabeordner> [Szene]
 ```
+
+Mit `--hell` zeichnet sie das helle Aussehen, sonst das dunkle.
 
 Die CI baut unter Linux und Windows, prüft die Setup-Skripte mit dem Parser von Windows PowerShell und lädt die Vorschaubilder als Artefakt `vorschau` hoch.

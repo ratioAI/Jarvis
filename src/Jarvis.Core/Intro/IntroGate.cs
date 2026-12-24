@@ -13,7 +13,7 @@ public sealed class IntroGate
     /// <summary>Liegt das Intro gerade über dem Startbildschirm?</summary>
     public bool IsActive { get; private set; }
 
-    /// <summary>A, B oder Home wurde gedrückt; kommt einmal je Intro, weitere Drücke ändern am Überspringen nichts.</summary>
+    /// <summary>Eine Taste wurde gedrückt; kommt einmal je Intro, weitere Drücke ändern am Überspringen nichts.</summary>
     public event Action? SkipRequested;
 
     public void Begin()
@@ -23,13 +23,13 @@ public sealed class IntroGate
     }
 
     /// <summary>
-    /// Schluckt während des Intros jede Aktion. Nur A, B und Home überspringen, damit ein Wackeln am Stick beim
-    /// Einschalten des Controllers das Intro nicht abbricht.
+    /// Schluckt während des Intros jede Aktion. Jede Taste überspringt, nur Richtungen nicht: Ein Wackeln am Stick beim
+    /// Einschalten des Controllers soll das Intro nicht abbrechen.
     /// </summary>
     public bool TryConsume(UiAction action)
     {
         if (!IsActive) return false;
-        if (IsSkipAction(action) && !_hasSkipped)
+        if (!action.IsDirection() && !_hasSkipped)
         {
             _hasSkipped = true;
             SkipRequested?.Invoke();
@@ -38,6 +38,4 @@ public sealed class IntroGate
     }
 
     public void Finish() => IsActive = false;
-
-    private static bool IsSkipAction(UiAction action) => action is UiAction.Confirm or UiAction.Back or UiAction.Home;
 }

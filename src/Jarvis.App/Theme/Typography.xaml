@@ -5,20 +5,18 @@
     <FontFamily x:Key="UiFont">Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-    <!-- Für HUD-Zahlen und -Labels: Bahnschrift ist in Windows enthalten und bleibt auch in Großbuchstaben schmal und klar. -->
-    <FontFamily x:Key="HudFont">Bahnschrift, Segoe UI Variable Display</FontFamily>
 
     <Style x:Key="Text.Base" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
         <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
     <Style x:Key="Text.Hero" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-        <Setter Property="FontSize" Value="64" />
-        <Setter Property="FontWeight" Value="Light" />
+        <Setter Property="FontSize" Value="88" />
+        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <Style x:Key="Text.H1" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
@@ -36,6 +34,16 @@
         <Setter Property="FontSize" Value="24" />
     </Style>
 
+    <!-- Wert am rechten Rand einer Zeile: zurückhaltend, in der ausgewählten Zeile in voller Schriftfarbe. -->
+    <Style x:Key="Text.Value" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+        <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="Text.Label" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="20" />
@@ -45,31 +53,18 @@
     <Style x:Key="Text.Small" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="18" />
-        <Setter Property="Foreground" Value="{StaticResource TextDimBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}" />
     </Style>
 
-    <!-- Kleinste Schrift der Bühne; Cyan auf Tinte trägt sie auch aus drei Metern. -->
-    <Style x:Key="Text.HudLabel" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-        <Setter Property="FontFamily" Value="{StaticResource HudFont}" />
+    <!-- Werte der oberen Leiste. -->
+    <Style x:Key="Text.Bar" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
         <Setter Property="FontSize" Value="22" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground">
-            <Setter.Value>
-                <SolidColorBrush Color="{StaticResource HudCyanColor}" />
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="Text.HudWordmark" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-        <Setter Property="FontFamily" Value="{StaticResource HudFont}" />
-        <Setter Property="FontSize" Value="150" />
-        <Setter Property="FontWeight" Value="Light" />
     </Style>
 
     <Style x:Key="Text.Icon" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
         <Setter Property="FontSize" Value="28" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>

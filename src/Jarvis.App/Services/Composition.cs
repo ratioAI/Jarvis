@@ -1,4 +1,5 @@
 using System;
+using System.Windows;
 using Jarvis.App.Overlay;
 using Jarvis.App.Pages;
 using Jarvis.App.Pages.Home;
@@ -60,7 +61,7 @@ public static class Composition
     {
         context.Input = new InputRouter(context, window);
         LibraryModule.Attach(context, window);
-        FadeStartMusicForGames(context);
+        AttachHomeMusic(context, window);
         AttachSystem(context, window);
         AttachUpdates(context, window);
         context.HomeRows.Add(new LibraryRowSource(context));
@@ -80,15 +81,22 @@ public static class Composition
     {
         var player = new PetPlayer(context, window);
         context.ReloadPet = player.ReloadAsync;
-        _ = player.ReloadAsync();
+        context.PetLoading = player.ReloadAsync();
     }
 
-    /// <summary>Ein Spiel bringt eigenen Ton mit; die Startmusik weicht, sobald es läuft, nicht schon beim Druck auf A.</summary>
-    private static void FadeStartMusicForGames(ConsoleContext context) =>
+    /// <summary>
+    /// Ein Spiel bringt eigenen Ton mit; die Startmusik weicht, sobald es läuft, nicht schon beim Druck auf A. In der Demo
+    /// startet keins wirklich.
+    /// </summary>
+    private static void AttachHomeMusic(ConsoleContext context, MainWindow window)
+    {
+        context.HomeMusic = new HomeMusic(context, window);
+        context.FadeOutStartMusic = context.HomeMusic.MakeRoom;
         context.Launcher.RunningGameChanged += () =>
         {
-            if (context.Launcher.RunningGame is not null) context.FadeOutStartMusic();
+            if (!context.IsDemo && context.Launcher.RunningGame is not null) context.FadeOutStartMusic();
         };
+    }
 
     /// <summary>Streaming-Reihe; die Demo startet kein Edge und fragt keinen Proxy an.</summary>
     private static void AttachStreaming(ConsoleContext context, MainWindow window)
@@ -170,6 +178,10 @@ public static class Composition
         context.IsScreenBlank = () => blanker.IsBlank;
         var actions = new SystemActions(context, blanker);
         var overlay = new HomeOverlay(context, window, actions);
+        // Die Demo hat nicht immer den Fokus (Vorschau, Fenster daneben) und gilt trotzdem als vorn.
+        context.IsConsoleInFront = () => context.IsDemo
+            ? window.WindowState != WindowState.Minimized
+            : overlay.IsOverConsole || Foreground.IsForeground(window);
         Action startDesktop = context.IsDemo
             ? () => context.Navigator.ShowToast("Desktop-Modus (Demo)", Icons.Desktop)
             : new DesktopMode(context, window).Start;

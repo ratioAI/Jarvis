@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Jarvis.App.Services;
@@ -28,7 +30,6 @@ internal sealed class WebViewDeck
     /// <summary>Aus drei Metern ist Text in normaler Größe zu klein; TV-Oberflächen sind schon dafür gebaut.</summary>
     public const double NormalZoom = 1.25;
     private static readonly TimeSpan BrowserExitTimeout = TimeSpan.FromSeconds(10);
-    private static readonly System.Drawing.Color PageBackground = System.Drawing.Color.FromArgb(0x09, 0x0B, 0x10);
 
     private readonly ConsoleContext _context;
     private readonly Grid _host = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
@@ -78,7 +79,12 @@ internal sealed class WebViewDeck
         _host.Width = bounds.Width;
         _host.Height = bounds.Height;
         _host.Visibility = Visibility.Visible;
-        foreach (var view in _views.Values) view.Control.Visibility = view.TabId == tab.Id ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var view in _views.Values)
+        {
+            view.Control.Visibility = view.TabId == tab.Id ? Visibility.Visible : Visibility.Collapsed;
+            // Tabs überstehen einen Wechsel des Aussehens; ohne das blitzte beim Laden die alte Farbe auf.
+            view.Control.DefaultBackgroundColor = ReadWallColor();
+        }
         if (!_views.ContainsKey(tab.Id) && tab.Url is not null) _ = CreateViewAsync(tab);
     }
 
@@ -123,6 +129,20 @@ internal sealed class WebViewDeck
     /// <summary>Gibt dem WebView den Windows-Fokus zurück, z. B. nach dem Adressfeld.</summary>
     /// <returns>false, solange der Tab kein WebView hat.</returns>
     public bool Focus(int tabId) => _views.TryGetValue(tabId, out var view) && view.Control.Focus();
+
+    /// <summary>Tabs spielen auch weiter, wenn der Browser nicht zu sehen ist.</summary>
+    public bool IsPlayingSound()
+    {
+        try
+        {
+            return _views.Keys.Any(tabId => CoreOf(tabId) is { IsDocumentPlayingAudio: true });
+        }
+        // Stürzt der Browserprozess ab, ist das WebView schon ungültig, bevor ProcessFailed es meldet.
+        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     private CoreWebView2? CoreOf(int tabId) => _views.TryGetValue(tabId, out var view) && view.Input is not null ? view.Control.CoreWebView2 : null;
 
@@ -181,10 +201,17 @@ internal sealed class WebViewDeck
         }
     }
 
+    /// <summary>Bis eine Seite zeichnet, steht dort die Wandfarbe; sonst blitzte beim Laden ein fremder Grund auf.</summary>
+    private static System.Drawing.Color ReadWallColor()
+    {
+        var wall = (Color)Application.Current.FindResource("WallColor");
+        return System.Drawing.Color.FromArgb(wall.R, wall.G, wall.B);
+    }
+
     private async Task CreateViewAsync(BrowserTab tab)
     {
         if (_environment is not { } environment || tab.Url is not { } url) return;
-        var control = new WebView2 { DefaultBackgroundColor = PageBackground, ZoomFactor = tab.IsTv ? 1 : NormalZoom };
+        var control = new WebView2 { DefaultBackgroundColor = ReadWallColor(), ZoomFactor = tab.IsTv ? 1 : NormalZoom };
         var view = new TabView(tab.Id, control) { PendingUrl = url };
         _views[tab.Id] = view;
         _host.Children.Add(control);

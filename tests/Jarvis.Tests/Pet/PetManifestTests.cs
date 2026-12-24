@@ -34,7 +34,7 @@ public sealed class PetManifestTests : IDisposable
     [Fact]
     public void TryLoad_ReadsTheAgreedFormat()
     {
-        var pet = PetManifest.TryLoad(WritePet(), out string problem);
+        var pet = PetManifest.TryLoad(WritePet(), "evening", out string problem);
         Assert.Equal("", problem);
         Assert.Equal((12, 1040, 760, 723, 600, 12), (pet!.Fps, pet.Width, pet.Height, pet.FeetY, pet.HeightPx, pet.Clips.Count));
         Assert.Equal(new PetClip("look_up", 12, false, 7, "sit", "sit"), pet.Find("look_up"));
@@ -77,6 +77,22 @@ public sealed class PetManifestTests : IDisposable
     }
 
     [Fact]
+    public void TryLoad_FrameStillBeingCopied_IsNotReadable()
+    {
+        string pet = WritePet();
+        using var copying = new FileStream(Path.Combine(pet, "sit", "0030.png"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Contains(Path.Combine("sit", "0030.png") + " ist nicht lesbar", Problem(pet));
+    }
+
+    [Fact]
+    public void TryLoad_SeveralFramesDamaged_NamesTheFirst()
+    {
+        string pet = WritePet();
+        foreach (int number in new[] { 40, 12, 33 }) File.Delete(Path.Combine(pet, "sit", $"{number:0000}.png"));
+        Assert.Contains(Path.Combine("sit", "0012.png") + " fehlt", Problem(pet));
+    }
+
+    [Fact]
     public void TryLoad_FrameCutOffByAnAbortedCopy_IsDamaged()
     {
         string pet = WritePet(), frame = Path.Combine(pet, "sit", "0030.png");
@@ -104,7 +120,7 @@ public sealed class PetManifestTests : IDisposable
         File.WriteAllText(file, root.ToJsonString());
         WriteFrames(pet, "loaf_down", 2);
 
-        var loaded = PetManifest.TryLoad(pet, out string problem);
+        var loaded = PetManifest.TryLoad(pet, "evening", out string problem);
         Assert.Equal("", problem);
         Assert.Equal(13, loaded!.Clips.Count);
     }
@@ -112,7 +128,7 @@ public sealed class PetManifestTests : IDisposable
     [Fact]
     public void TryLoad_ReadsWhereItWalksAndWhereTheBallIs()
     {
-        var pet = PetManifest.TryLoad(WriteTrip(), out string problem);
+        var pet = PetManifest.TryLoad(WriteTrip(), "evening", out string problem);
         Assert.Equal("", problem);
         Assert.Equal(new PetToy(24, 72), pet!.Toy);
         Assert.Equal([0, -40, 0], pet.Find("fetch")!.Shift);
@@ -158,6 +174,123 @@ public sealed class PetManifestTests : IDisposable
     }
 
     [Fact]
+    public void FindBall_KnowsWhichOfItsPicturesIsNeeded()
+    {
+        PetClip fetch = new("fetch", 2, false, null, "sit", "sit") { Ball = [null, new(-352, 681, 5)] };
+        var pet = new PetManifest(12, 1040, 760, 723, 600, [fetch], new PetToy(24, 72));
+        Assert.Null(pet.FindBall(new PetFrame("fetch", 1)));
+        Assert.Equal(new PetFrame("ball_frames", 5), pet.FindBall(new PetFrame("fetch", 2)));
+        Assert.Null(pet.FindBall(new PetFrame("sit", 1)));
+    }
+
+    [Fact]
+    public void TryLoad_ReadsThePicturesOfTheChosenLook()
+    {
+        string pet = WriteLooks();
+
+        var day = PetManifest.TryLoad(pet, "day", out string problem);
+        Assert.Equal("", problem);
+        Assert.Equal(Path.Combine(pet, "day"), day!.Folder);
+        Assert.Equal(PetManifest.DayLook, day.Look);
+        Assert.Equal(Path.Combine(pet, "evening"), PetManifest.TryLoad(pet, "evening", out _)!.Folder);
+    }
+
+    [Fact]
+    public void TryLoad_LookMissing_TakesTheFirstOneAndSaysSo()
+    {
+        var pet = PetManifest.TryLoad(WriteLooks(), "night", out _)!;
+        Assert.Equal(Path.Combine(_dir, "pet", "evening"), pet.Folder);
+        Assert.Equal(PetManifest.EveningLook, pet.Look);
+    }
+
+    [Fact]
+    public void TryLoad_WithoutLooks_ReadsTheFolderItself()
+    {
+        string pet = WritePet();
+        var loaded = PetManifest.TryLoad(pet, "day", out _)!;
+        Assert.Equal(pet, loaded.Folder);
+        Assert.Equal("", loaded.Look);
+    }
+
+    [Fact]
+    public void TryLoad_ReadsWhichClipsKnowWhereTheirLightComesFrom()
+    {
+        var pet = PetManifest.TryLoad(WriteLooks(), "evening", out string problem);
+        Assert.Equal("", problem);
+        Assert.Equal(new PetLightMap(260, 280), pet!.LightMap);
+        Assert.True(pet.Find("blink")!.IsLit);
+        Assert.False(pet.Find("sit")!.IsLit);
+    }
+
+    [Fact]
+    public void TryLoad_LightMapMissing_NamesTheFile()
+    {
+        string pet = WriteLooks();
+        File.Delete(Path.Combine(pet, "evening", "blink", "0003-light.png"));
+        Assert.Contains(Path.Combine("evening", "blink", "0003-light.png") + " fehlt", Problem(pet));
+    }
+
+    [Theory]
+    [InlineData("", "looks", "[]", "„looks“")]
+    [InlineData("", "looks", "[\"..\"]", "„looks“")]
+    [InlineData("", "looks", "\"day\"", "„looks“")]
+    [InlineData("", "light", "{ \"width\": 0, \"height\": 280 }", "„light“")]
+    [InlineData("", "light", "null", "„lit“")]                                 // die Folge nennt Lichtkarten, die keine Größe haben
+    [InlineData("blink", "lit", "1", "„lit“")]
+    public void TryLoad_RejectsLooksAndLightThatMakeNoSense(string clip, string field, string json, string wordInProblem) =>
+        Assert.Contains(wordInProblem, Problem(WriteLooks((clip, field, json))));
+
+    [Fact]
+    public void LightPath_LiesBesideThePicture() =>
+        Assert.Equal(Path.Combine("p", "sit", "0007-light.png"), PetManifest.LightPath("p", new PetFrame("sit", 7)));
+
+    [Fact]
+    public void TryLoad_ReadsHowFarItMovesBetweenThePictures()
+    {
+        var pet = PetManifest.TryLoad(WriteMotion(), "evening", out string problem);
+        Assert.Equal("", problem);
+        Assert.Equal(new PetMotionMap(130, 140), pet!.MotionMap);
+        Assert.Equal([1.5, 0, 2, 3, 4, 5, 6, 0], pet.Find("blink")!.Motion);
+        Assert.Null(pet.Find("sit")!.Motion);
+    }
+
+    [Fact]
+    public void TryLoad_MotionMapMissing_NamesTheFile()
+    {
+        string pet = WriteMotion();
+        File.Delete(Path.Combine(pet, "blink", "0003-motion.png"));
+        Assert.Contains(Path.Combine("blink", "0003-motion.png") + " fehlt", Problem(pet));
+    }
+
+    [Theory]
+    [InlineData("", "motion", "{ \"width\": 130, \"height\": 0 }", "„motion“")]
+    [InlineData("", "motion", "null", "„motion“")]                             // die Folge nennt Karten, die keine Größe haben
+    [InlineData("blink", "motion", "[1, 2]", "„motion“")]
+    [InlineData("blink", "motion", "[-1, 0, 2, 3, 4, 5, 6, 0]", "„motion“")]
+    [InlineData("blink", "motion", "[9000, 0, 2, 3, 4, 5, 6, 0]", "„motion“")]
+    public void TryLoad_RejectsMotionThatDoesNotAddUp(string clip, string field, string json, string wordInProblem) =>
+        Assert.Contains(wordInProblem, Problem(WriteMotion((clip, field, json))));
+
+    [Fact]
+    public void FindNext_KnowsWhereEachPictureMovesTo()
+    {
+        PetClip loop = new("sit", 3, true, null, "sit", "sit") { Motion = [1, 1, 1] };
+        PetClip once = new("blink", 3, false, null, "sit", "sit") { Motion = [1, 0, 1] };
+        PetClip plain = new("lie", 3, true, null, "lie", "lie");
+        var pet = new PetManifest(12, 1040, 760, 723, 600, [loop, once, plain]);
+        Assert.Equal(new PetFrame("sit", 2), pet.FindNext(new("sit", 1)));
+        Assert.Equal(new PetFrame("sit", 1), pet.FindNext(new("sit", 3)));
+        Assert.Equal(new PetFrame("blink", 2), pet.FindNext(new("blink", 1)));
+        Assert.Null(pet.FindNext(new("blink", 2)));   // bewegt sich nicht
+        Assert.Null(pet.FindNext(new("blink", 3)));   // was danach kommt, gehört zu einer anderen Folge
+        Assert.Null(pet.FindNext(new("lie", 1)));
+    }
+
+    [Fact]
+    public void MotionPath_LiesBesideThePicture() =>
+        Assert.Equal(Path.Combine("p", "sit", "0007-motion.png"), PetManifest.MotionPath("p", new PetFrame("sit", 7)));
+
+    [Fact]
     public void FramePath_UsesFourDigits() =>
         Assert.Equal(Path.Combine("p", "sit", "0007.png"), PetManifest.FramePath("p", new PetFrame("sit", 7)));
 
@@ -172,7 +305,7 @@ public sealed class PetManifestTests : IDisposable
     }
 
     private static string Problem(string folder) =>
-        PetManifest.TryLoad(folder, out string problem) is null ? problem : "geladen";
+        PetManifest.TryLoad(folder, "evening", out string problem) is null ? problem : "geladen";
 
     /// <summary>Schreibt einen vollständigen Ordner; spoil ersetzt vorher ein Feld (clip "" = oberste Ebene).</summary>
     private string WritePet((string Clip, string Field, string Json)? spoil = null)
@@ -184,14 +317,49 @@ public sealed class PetManifestTests : IDisposable
             WriteFrames(pet, (string)clip!["name"]!, (int)clip["frames"]!);
         if (spoil is var (name, field, json))
         {
-            JsonNode target = name.Length == 0
-                ? root
-                : root["clips"]!.AsArray().First(clip => (string)clip!["name"]! == name)!;
-            target[field] = JsonNode.Parse(json);
+            (name.Length == 0 ? root : Clip(root, name))[field] = JsonNode.Parse(json);
         }
         File.WriteAllText(Path.Combine(pet, "pet.json"), root.ToJsonString());
         return pet;
     }
+
+    /// <summary>Wie WritePet, aber je Aussehen ein Ordner und zu einer Folge auch, woher das Licht kommt.</summary>
+    private string WriteLooks((string Clip, string Field, string Json)? spoil = null)
+    {
+        string pet = Path.Combine(_dir, "pet");
+        Directory.CreateDirectory(pet);
+        var root = JsonNode.Parse(Agreed)!;
+        root["looks"] = new JsonArray("evening", "day");
+        root["light"] = JsonNode.Parse("{ \"width\": 260, \"height\": 280 }");
+        foreach (string look in new[] { "evening", "day" })
+        {
+            foreach (var clip in root["clips"]!.AsArray())
+                WriteFrames(Path.Combine(pet, look), (string)clip!["name"]!, (int)clip["frames"]!);
+            for (int number = 1; number <= 8; number++)
+                File.WriteAllBytes(Path.Combine(pet, look, "blink", $"{number:D4}-light.png"), FakePng(260, 280));
+        }
+        Clip(root, "blink")["lit"] = true;
+        if (spoil is var (name, field, json)) (name.Length == 0 ? root : Clip(root, name))[field] = JsonNode.Parse(json);
+        File.WriteAllText(Path.Combine(pet, "pet.json"), root.ToJsonString());
+        return pet;
+    }
+
+    /// <summary>Wie WritePet, dazu zu einer Folge die Karten, wohin sich jede Stelle bis zum nächsten Bild bewegt.</summary>
+    private string WriteMotion((string Clip, string Field, string Json)? spoil = null)
+    {
+        string pet = WritePet(), file = Path.Combine(pet, "pet.json");
+        var root = JsonNode.Parse(File.ReadAllText(file))!;
+        root["motion"] = JsonNode.Parse("{ \"width\": 130, \"height\": 140 }");
+        Clip(root, "blink")["motion"] = JsonNode.Parse("[1.5, 0, 2, 3, 4, 5, 6, 0]");
+        foreach (int number in new[] { 1, 3, 4, 5, 6, 7 })
+            File.WriteAllBytes(Path.Combine(pet, "blink", $"{number:D4}-motion.png"), FakePng(130, 140));
+        if (spoil is var (name, field, json)) (name.Length == 0 ? root : Clip(root, name))[field] = JsonNode.Parse(json);
+        File.WriteAllText(file, root.ToJsonString());
+        return pet;
+    }
+
+    private static JsonNode Clip(JsonNode root, string name) =>
+        root["clips"]!.AsArray().First(clip => (string)clip!["name"]! == name)!;
 
     /// <summary>Wie WritePet, dazu ein Ball und eine Folge, in der es ihm nachläuft.</summary>
     private string WriteTrip((string Clip, string Field, string Json)? spoil = null)
@@ -207,10 +375,7 @@ public sealed class PetManifestTests : IDisposable
         WriteFrames(pet, "ball_frames", 24, 72, 72);
         if (spoil is var (name, field, json))
         {
-            JsonNode target = name.Length == 0
-                ? root
-                : root["clips"]!.AsArray().First(clip => (string)clip!["name"]! == name)!;
-            target[field] = JsonNode.Parse(json);
+            (name.Length == 0 ? root : Clip(root, name))[field] = JsonNode.Parse(json);
         }
         File.WriteAllText(file, root.ToJsonString());
         return pet;

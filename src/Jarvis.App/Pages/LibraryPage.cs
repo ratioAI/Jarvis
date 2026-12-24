@@ -36,7 +36,7 @@ public sealed class LibraryPage : ConsolePage
     private const double GridTop = 272;
     private const double GridBottom = 980;
     private const double TileGap = 24;
-    /// <summary>Rand um das Raster, damit die auf 106 % vergrößerte Kachel nicht am Ausschnitt abgeschnitten wird.</summary>
+    /// <summary>Rand um das Raster, damit die auf 104 % vergrößerte Kachel nicht am Ausschnitt abgeschnitten wird.</summary>
     private const double ScaleRoom = 20;
     private const double EmptyTop = 380;
     private const double EmptyGlyphSize = 96;
@@ -274,7 +274,6 @@ public sealed class LibraryPage : ConsolePage
     private Tile CreateTile(GameEntry game, GameUserData data) => new()
     {
         Title = game.Title,
-        Seed = game.Id,
         Shape = TileShape.Grid,
         ImagePath = CoverFor(game, data),
         Badge = data.Favorite ? Icons.Star : data.Hidden ? Icons.Hide : "",
@@ -289,7 +288,7 @@ public sealed class LibraryPage : ConsolePage
         var focused = _tiles.FirstOrDefault(t => t.Tile.IsKeyboardFocused);
         if (focused.Tile is null || focused.Tile.ImagePath == _ambientImage) return;
         _ambientImage = focused.Tile.ImagePath;
-        Context.Navigator.SetAmbient(_ambientImage, focused.Game.Id);
+        Context.Navigator.SetAmbient(_ambientImage, focused.Game.Title);
     }
 
     private void SetFocusArea(FocusArea area)
@@ -305,7 +304,7 @@ public sealed class LibraryPage : ConsolePage
         _focusedIndex = index;
         _focusedGameId = game.Id;
         _ambientImage = tile.ImagePath;
-        Context.Navigator.SetAmbient(_ambientImage, game.Id);
+        Context.Navigator.SetAmbient(_ambientImage, game.Title);
         ScrollGridTo(index / Columns, Context.ReduceMotion);
         SetFocusArea(FocusArea.Grid);
     }

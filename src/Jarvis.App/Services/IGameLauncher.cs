@@ -37,6 +37,9 @@ public interface IBrowserService
 
     /// <summary>Seit dem Start der Konsole geöffnet; seine Tabs bleiben dann auch im Hintergrund erhalten.</summary>
     bool IsOpen { get; }
+
+    /// <summary>Ein Tab spielt Ton ab, vielleicht im Hintergrund.</summary>
+    bool IsPlayingSound { get; }
 }
 
 /// <summary>Bildschirmtastatur außerhalb des Browsers (über Spielen und Launchern).</summary>

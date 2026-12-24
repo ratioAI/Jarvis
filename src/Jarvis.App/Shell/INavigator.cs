@@ -33,7 +33,7 @@ public interface INavigator
     /// <summary>Eine Meldung erscheint; der Wert sagt, wie lange sie zu sehen ist. Kommt auf dem UI-Thread.</summary>
     event Action<TimeSpan>? ToastShown;
 
-    /// <summary>Umgebungslicht: Bild der gewählten Kachel oder, ohne Bild, die Farben ihres erzeugten Covers.</summary>
+    /// <summary>Schimmer an der Wand: Bild der gewählten Kachel oder, ohne Bild, die Farbe ihres erzeugten Covers.</summary>
     void SetAmbient(string? imagePath, string? seed);
 
     /// <summary>Fläche außerhalb der skalierten Bühne für HWND-Inhalte wie WebView2.</summary>

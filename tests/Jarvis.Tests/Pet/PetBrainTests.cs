@@ -6,7 +6,7 @@ namespace Jarvis.Tests.Pet;
 public sealed class PetBrainTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 19, 20, 0, 0, TimeSpan.FromHours(1));
-    private static readonly PetSituation Home = new(IsHomeShown: true, IsGameRunning: false, IsStreaming: false, IsConsoleInFront: true, IsScreenBlank: false);
+    private static readonly PetSituation Home = new(IsHomeShown: true, IsConsoleInFront: true, IsScreenBlank: false);
     private static readonly PetSituation Black = Home with { IsScreenBlank = true, IsConsoleInFront = false };
     /// <summary>So lange ist eine Meldung zu sehen: 3 s und 250 ms Ausblenden.</summary>
     private static readonly TimeSpan Toast = TimeSpan.FromMilliseconds(3250);
@@ -19,6 +19,25 @@ public sealed class PetBrainTests
         Assert.Equal(new PetFrame("sit", 13), Frame(Run(brain, 0, 1_000)));
         Assert.Equal(new PetFrame("sit", 47), Frame(Run(brain, 1_000, 3_880)));
         Assert.Equal(new PetFrame[] { new("sit", 48), new("sit", 1), new("sit", 2) }, brain.Upcoming(3));
+    }
+
+    [Fact]
+    public void TakeOver_GoesOnInThePoseTheOpeningEndedIn()
+    {
+        var brain = new PetBrain(Full(), new PowerSettings(), () => 0, T0);
+        brain.TakeOver("lie");
+
+        Assert.Equal(new PetFrame("lie", 1), Frame(brain.Advance(T0, Home)));
+        Assert.Equal("sit_up", Clip(Run(brain, 0, (long)PetBrain.MinLying.TotalMilliseconds + 1_000)));
+    }
+
+    [Fact]
+    public void TakeOver_PoseWithoutALoop_Sits()
+    {
+        var brain = new PetBrain(Calm(), new PowerSettings(), () => 0, T0);
+        brain.TakeOver("lie");
+
+        Assert.Equal("sit", Clip(brain.Advance(T0, Home)));
     }
 
     [Fact]
@@ -56,13 +75,51 @@ public sealed class PetBrainTests
     }
 
     [Fact]
+    public void Advance_BetweenTwoPictures_SaysWhereItMovesAndHowFarItIs()
+    {
+        var brain = new PetBrain(Moving("sit"), new PowerSettings(), () => 0, T0);
+        Assert.Equal((new PetFrame("sit", 2), 0.0), Way(brain.Advance(T0, Home)));
+        var (next, progress) = Way(brain.Advance(T0.AddMilliseconds(100), Home));   // Bild 2 läuft von 83 bis 167 ms
+        Assert.Equal(new PetFrame("sit", 3), next);
+        Assert.Equal(0.2, progress, 0.001);
+    }
+
+    [Fact]
+    public void Advance_AtTheEndOfALoop_MovesOnToItsFirstPicture()
+    {
+        var brain = Started(Moving("sit"));
+        Assert.Equal(new PetFrame("sit", 1), Way(Run(brain, 0, 3_960)).Next);
+    }
+
+    [Fact]
+    public void Advance_WhileItHoldsItsGaze_DoesNotMove()
+    {
+        var brain = Started(Moving("sit", "look_at_you"));
+        Assert.Equal((null, 0.0), Way(Run(brain, 0, 5_000)));
+        var picture = Run(brain, 5_000, 6_520);
+        Assert.Equal((new PetFrame("look_at_you", 8), new PetFrame("look_at_you", 9)), (Frame(picture), Way(picture).Next));
+    }
+
+    [Fact]
+    public void Interrupt_BlendsInEvenly()
+    {
+        var brain = Started(Full());
+        Run(brain, 0, 4_200);
+        brain.ToastShown(At(4_200), Toast);
+        Assert.Equal(0, brain.Advance(At(4_240), Home)!.Value.Mix, 0.001);
+        Assert.Equal(0.4, brain.Advance(At(4_340), Home)!.Value.Mix, 0.001);   // drei Bilder dauern 250 ms
+        Assert.Equal(0.8, brain.Advance(At(4_440), Home)!.Value.Mix, 0.001);
+        Assert.Null(Under(brain.Advance(At(4_500), Home)));
+    }
+
+    [Fact]
     public void Toast_LooksUpWithinHalfASecond_EvenMidFidget()
     {
         var brain = Started(Full());
         Run(brain, 0, 4_200);                                                // blinzelt gerade
         brain.ToastShown(At(4_200), Toast);
         var first = brain.Advance(At(4_240), Home);
-        Assert.Equal((new PetFrame("look_up", 1), "blink", 0.25), (Frame(first), Under(first), first!.Value.Mix));
+        Assert.Equal((new PetFrame("look_up", 1), "blink"), (Frame(first), Under(first)));
         var later = Run(brain, 4_240, 4_700);
         Assert.Equal("look_up", Clip(later));
         Assert.Null(Under(later));
@@ -361,7 +418,7 @@ public sealed class PetBrainTests
     {
         var brain = Started(Resting(), 0.5, idleMinutes: 1);
         long at = UntilClip(brain, 0, "circle");
-        Assert.Null(brain.Advance(At(at + 40), Home with { IsGameRunning = true }));
+        Assert.Null(brain.Advance(At(at + 40), Home with { IsConsoleInFront = false }));
         Assert.Equal(["stand", "sit_down", "sit"], Clips(brain, at + 3_600_000, at + 3_620_000).Take(3));
     }
 
@@ -390,13 +447,11 @@ public sealed class PetBrainTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]                                                          // nicht Startbildschirm, Spiel, Streaming, Konsole nicht vorn
-    public void Away_ShowsNothing_AndDoesNotCountAsIdle(int which)
+    [InlineData(false, true)]                                                // eine andere Seite
+    [InlineData(true, false)]                                                // ein Spiel oder Streaming liegt davor
+    public void Away_ShowsNothing_AndDoesNotCountAsIdle(bool isHomeShown, bool isConsoleInFront)
     {
-        var away = new PetSituation(IsHomeShown: which != 0, IsGameRunning: which == 1, IsStreaming: which == 2, IsConsoleInFront: which != 3, IsScreenBlank: false);
+        var away = new PetSituation(isHomeShown, isConsoleInFront, IsScreenBlank: false);
         var brain = Started(Restful());
         Run(brain, 0, 10_000);
         Assert.Null(brain.Advance(At(10_040), away));
@@ -545,6 +600,15 @@ public sealed class PetBrainTests
         return seen;
     }
 
+    /// <summary>Wie Only; zu jedem Bild ist bekannt, wohin es sich bewegt.</summary>
+    private static PetManifest Moving(params string[] names)
+    {
+        var still = Only(names);
+        return new PetManifest(still.Fps, still.Width, still.Height, still.FeetY, still.HeightPx,
+            [.. still.Clips.Select(clip => clip with { Motion = [.. Enumerable.Repeat(1.0, clip.Frames)] })]);
+    }
+
+    private static (PetFrame? Next, double Progress) Way(PetPicture? picture) => (picture!.Value.Next, picture.Value.Progress);
     private static PetFrame Frame(PetPicture? picture) => picture!.Value.Frame;
     private static string Clip(PetPicture? picture) => Frame(picture).Clip;
     private static string? Under(PetPicture? picture) => picture!.Value.Under?.Clip;

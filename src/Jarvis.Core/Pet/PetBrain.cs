@@ -3,13 +3,19 @@ using Jarvis.Core.Settings;
 namespace Jarvis.Core.Pet;
 
 /// <summary>Was die Konsole gerade zeigt; daraus folgt, ob das Haustier zu sehen ist.</summary>
-public readonly record struct PetSituation(bool IsHomeShown, bool IsGameRunning, bool IsStreaming, bool IsConsoleInFront, bool IsScreenBlank);
+public readonly record struct PetSituation(bool IsHomeShown, bool IsConsoleInFront, bool IsScreenBlank);
 
 /// <summary>
 /// Das Bild für diesen Augenblick. Während einer Überblendung liegt <paramref name="Under"/> voll deckend unten
 /// und <paramref name="Frame"/> mit der Deckkraft <paramref name="Mix"/> darüber; sonst ist Under null und Mix 1.
 /// </summary>
-public readonly record struct PetPicture(PetFrame Frame, PetFrame? Under, double Mix);
+public readonly record struct PetPicture(PetFrame Frame, PetFrame? Under, double Mix)
+{
+    /// <summary>Das Bild, auf das es sich zubewegt; null, solange es stillsteht.</summary>
+    public PetFrame? Next { get; init; }
+    /// <summary>Wie weit es auf dem Weg zu <see cref="Next"/> ist, von 0 bis kurz vor 1.</summary>
+    public double Progress { get; init; }
+}
 
 /// <summary>
 /// Entscheidet, welche Folge des Haustiers läuft und welches Bild jetzt zu sehen ist.
@@ -195,6 +201,12 @@ public sealed class PetBrain
 
     private bool IsAsleep => _beds.ContainsKey(_pose);
 
+    /// <summary>Übernimmt das Haustier in der Haltung, in der sein Auftritt beim Start geendet hat.</summary>
+    public void TakeOver(string pose)
+    {
+        if (_loops.ContainsKey(pose)) _pose = pose;
+    }
+
     /// <summary>Eine Eingabe am Controller oder an der Tastatur.</summary>
     public void Input(DateTimeOffset at)
     {
@@ -232,8 +244,7 @@ public sealed class PetBrain
             if (!IsAsleep && PickBed()) _pose = _bed!;
             return Hide(now);
         }
-        if (!situation.IsHomeShown || situation.IsGameRunning || situation.IsStreaming || !situation.IsConsoleInFront)
-            return Hide(now);
+        if (!situation.IsHomeShown || !situation.IsConsoleInFront) return Hide(now);
 
         bool restart = _shown is null || now < _lastAdvance || now - _lastAdvance > MaxStep;
         _lastAdvance = now;
@@ -241,14 +252,18 @@ public sealed class PetBrain
         else React(now);
 
         int number;
-        while (!TryFrame(now, out number, out var end)) Continue(end);
+        double progress;
+        while (!TryFrame(now, out number, out progress, out var end)) Continue(end);
 
         var frame = new PetFrame(_clip.Name, number);
         _shown = frame;
-        if (_fadeFrom is { } under && number <= FadeFrames)
-            return new PetPicture(frame, under, number / (FadeFrames + 1.0));
-        _fadeFrom = null;
-        return new PetPicture(frame, null, 1);
+        // Auf dem Haltebild steht es still, sonst rückte es dort in jedem Takt vor und wieder zurück.
+        var next = number == _clip.Hold ? null : _manifest.FindNext(frame);
+        if (number > FadeFrames) _fadeFrom = null;
+        var picture = _fadeFrom is { } under
+            ? new PetPicture(frame, under, (number - 1 + progress) / FadeFrames)
+            : new PetPicture(frame, null, 1);
+        return next is null ? picture : picture with { Next = next, Progress = progress };
     }
 
     /// <summary>
@@ -489,10 +504,12 @@ public sealed class PetBrain
 
     /// <summary>
     /// Nummer des Bilds, das zu <paramref name="now"/> zu sehen ist. Gibt false zurück, wenn die Folge
-    /// schon zu Ende ist; <paramref name="end"/> ist dann ihr exakter Endzeitpunkt.
+    /// schon zu Ende ist; <paramref name="end"/> ist dann ihr exakter Endzeitpunkt. <paramref name="progress"/> sagt,
+    /// welcher Teil der Zeit dieses Bilds schon um ist.
     /// </summary>
-    private bool TryFrame(DateTimeOffset now, out int number, out DateTimeOffset end)
+    private bool TryFrame(DateTimeOffset now, out int number, out double progress, out DateTimeOffset end)
     {
+        progress = 0;
         int hold = _clip.Hold ?? 0;
         if (_resumedAt is null)
         {
@@ -514,11 +531,13 @@ public sealed class PetBrain
         if (_resumedAt is { } resumed)
         {
             number = hold + FrameAt(now - resumed);
+            progress = ProgressAt(now - resumed);
             end = resumed + Offset(_clip.Frames - hold);
         }
         else
         {
             number = FrameAt(now - _clipStart);
+            progress = ProgressAt(now - _clipStart);
             end = _clipStart + Offset(_clip.Frames);
         }
         return number <= _clip.Frames;
@@ -554,6 +573,9 @@ public sealed class PetBrain
 
     private int FrameAt(TimeSpan sinceStart) =>
         (int)Math.Min(int.MaxValue - 1, Math.Max(0, sinceStart.Ticks) * _fps / TimeSpan.TicksPerSecond) + 1;
+
+    private double ProgressAt(TimeSpan sinceStart) =>
+        Math.Max(0, sinceStart.Ticks) * _fps % TimeSpan.TicksPerSecond / (double)TimeSpan.TicksPerSecond;
 
     private double Random() => Math.Clamp(_random(), 0, 0.999999);
 }

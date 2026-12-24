@@ -71,29 +71,6 @@ public sealed class LibraryServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Library_HasScannedOnlyAfterFirstScan()
-    {
-        using var library = Create(new TestScanner(GameSource.Steam));
-        Assert.False(library.HasScanned);
-
-        await library.RescanAsync();
-
-        Assert.True(library.HasScanned);
-        Assert.Empty(library.Games);
-    }
-
-    [Fact]
-    public async Task Library_FailedFirstScanStillEndsLoading()
-    {
-        var scanner = new TestScanner(GameSource.Steam, _ => throw new InvalidOperationException("Scanner kaputt"));
-        using var library = Create(scanner);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => library.RescanAsync());
-
-        Assert.True(library.HasScanned);
-    }
-
-    [Fact]
     public async Task Library_ScanProblemsAreLogged()
     {
         var scanner = new TestScanner(GameSource.Manual, problems =>

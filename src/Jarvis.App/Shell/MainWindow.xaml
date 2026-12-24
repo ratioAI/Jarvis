@@ -4,7 +4,7 @@
         xmlns:c="clr-namespace:Jarvis.App.Controls"
         xmlns:pet="clr-namespace:Jarvis.App.Pet"
         Title="Jarvis"
-        Background="{StaticResource InkBrush}"
+        Background="{DynamicResource WallBrush}"
         UseLayoutRounding="True"
         KeyboardNavigation.DirectionalNavigation="None"
         KeyboardNavigation.TabNavigation="None">
@@ -12,21 +12,21 @@
         <!-- Bühne in Entwurfspixeln; die Viewbox skaliert sie auf jede Auflösung. -->
         <Viewbox Stretch="Uniform">
             <Grid x:Name="Stage" Width="1920" Height="1080" ClipToBounds="True">
-                <c:AmbientBackground x:Name="Ambient" />
+                <c:RoomBackdrop x:Name="Room" />
                 <ContentControl x:Name="PageHost" Focusable="False" />
                 <!-- Über der Seite und unter den Blättern: Ein Blatt dunkelt das Haustier mit ab. -->
                 <pet:PetView x:Name="Pet" />
                 <Grid x:Name="SheetLayer" Visibility="Collapsed">
-                    <Border x:Name="SheetDim" Background="{StaticResource DimBrush}" />
+                    <Border x:Name="SheetDim" Background="{DynamicResource DimBrush}" />
                     <ContentControl x:Name="SheetHost" Focusable="False" />
                 </Grid>
                 <c:StatusBar x:Name="TopBar" VerticalAlignment="Top" Margin="96,40,96,0" />
                 <c:HintBar x:Name="Hints" VerticalAlignment="Bottom" Margin="96,0,96,40" />
                 <StackPanel x:Name="ToastLayer" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,112,96,0" />
-                <Canvas IsHitTestVisible="False">
-                    <c:Viewfinder x:Name="Finder" Width="1920" Height="1080" />
+                <Canvas x:Name="FocusLayer" IsHitTestVisible="False">
+                    <c:FocusFrame x:Name="FocusOutline" Width="1920" Height="1080" />
                 </Canvas>
-                <!-- Über dem Sucher, sonst stünden seine Klammern auf dem schwarzen Intro. Der durchsichtige Grund fängt Mausklicks ab, die sonst den Startbildschirm darunter träfen. -->
+                <!-- Vorhang des Starts vor allem anderen. Der durchsichtige Grund fängt Mausklicks ab, die sonst den Startbildschirm darunter träfen. -->
                 <Grid x:Name="IntroLayer" Background="Transparent" Visibility="Collapsed" />
             </Grid>
         </Viewbox>

@@ -9,7 +9,9 @@ public class IntroGateTests
     [InlineData(UiAction.Confirm)]
     [InlineData(UiAction.Back)]
     [InlineData(UiAction.Home)]
-    public void Gate_SwallowsActionsWhileActive(UiAction action)
+    [InlineData(UiAction.Options)]
+    [InlineData(UiAction.Menu)]
+    public void Gate_AnyButtonSkips(UiAction action)
     {
         var gate = new IntroGate();
         int skips = 0;
@@ -22,10 +24,11 @@ public class IntroGateTests
     }
 
     [Theory]
+    [InlineData(UiAction.Up)]
     [InlineData(UiAction.Down)]
-    [InlineData(UiAction.Options)]
-    [InlineData(UiAction.Menu)]
-    public void Gate_SwallowsOtherActionsWithoutSkipping(UiAction action)
+    [InlineData(UiAction.Left)]
+    [InlineData(UiAction.Right)]
+    public void Gate_SwallowsDirectionsWithoutSkipping(UiAction action)
     {
         var gate = new IntroGate();
         int skips = 0;

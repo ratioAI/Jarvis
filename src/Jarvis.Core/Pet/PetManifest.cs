@@ -11,7 +11,26 @@ public sealed record PetClip(string Name, int Frames, bool Loop, int? Hold, stri
     public IReadOnlyList<int>? Shift { get; init; }
     /// <summary>Je Bild, wo der Ball ist; null, wenn in der Folge keiner vorkommt.</summary>
     public IReadOnlyList<PetBall?>? Ball { get; init; }
+    /// <summary>Zu jedem Bild liegt eine Lichtkarte, die sagt, aus welcher Richtung sein Licht kommt.</summary>
+    public bool IsLit { get; init; }
+    /// <summary>
+    /// Je Bild, wie viele Bildpunkte sich etwas bis zum nächsten höchstens bewegt; so ist seine Bewegungskarte zu lesen.
+    /// 0, wenn sich nichts bewegt, und null, wenn zu der Folge keine Karten gehören.
+    /// </summary>
+    public IReadOnlyList<double>? Motion { get; init; }
 }
+
+/// <summary>
+/// Größe der Lichtkarten. Rot, Grün und Blau sind der Anteil des Lichts von hinten, von links und aus der Nähe
+/// (siehe <see cref="PetLight"/>); was zu Weiß fehlt, kommt von vorn.
+/// </summary>
+public sealed record PetLightMap(int Width, int Height);
+
+/// <summary>
+/// Größe der Bewegungskarten. Rot und Grün sagen, wie weit eine Stelle bis zum nächsten Bild nach rechts und nach unten
+/// rückt (128 heißt gar nicht), Blau, in welchem der beiden Bilder sie zu sehen ist (siehe <see cref="PetClip.Motion"/>).
+/// </summary>
+public sealed record PetMotionMap(int Width, int Height);
 
 /// <summary>
 /// Der Ball in einem Bild: seine Mitte in Bildpunkten, gemessen im Bild auf dem Platz des Haustiers, und welches seiner
@@ -82,6 +101,7 @@ public static class PetClips
     public const string SitDown = "sit_down";
     public const string Lower = "lower";
     public const string Circle = "circle";
+    public const string LookAround = "look_around";
     public const string Arch = "arch";
     public const string Bow = "bow";
     public const string Stroll = "stroll";
@@ -98,6 +118,8 @@ public sealed class PetManifest
     public const string FileName = "pet.json";
     /// <summary>Ordner mit den Bildern des Balls; keine Folge darf so heißen.</summary>
     public const string BallFolder = "ball_frames";
+    /// <summary>Ordner mit den Bildern im Licht des Zimmers am Abend und am Tag.</summary>
+    public const string EveningLook = "evening", DayLook = "day";
 
     private const int SupportedVersion = 1;
     private const int MaxFps = 60;
@@ -133,11 +155,33 @@ public sealed class PetManifest
     public int HeightPx { get; }
     public IReadOnlyList<PetClip> Clips { get; }
     public PetToy? Toy { get; }
+    /// <summary>In diesem Ordner liegen die Bilder des gewählten Aussehens.</summary>
+    public string Folder { get; private set; } = "";
+    /// <summary>In welchem Licht die Bilder aufgenommen sind; leer, wenn pet.json dazu nichts sagt.</summary>
+    public string Look { get; private set; } = "";
+    public PetLightMap? LightMap { get; private init; }
+    public PetMotionMap? MotionMap { get; private init; }
 
     public PetClip? Find(string name) => Clips.FirstOrDefault(clip => clip.Name == name);
 
     public static string FramePath(string folder, PetFrame frame) =>
         Path.Combine(folder, frame.Clip, $"{frame.Number:D4}.png");
+
+    /// <summary>Lichtkarte zu einem Bild; es gibt sie nur in Folgen mit <see cref="PetClip.IsLit"/>.</summary>
+    public static string LightPath(string folder, PetFrame frame) =>
+        Path.Combine(folder, frame.Clip, $"{frame.Number:D4}-light.png");
+
+    /// <summary>Karte, wohin sich jede Stelle bis zum nächsten Bild bewegt; es gibt sie, wo <see cref="PetClip.Motion"/> über 0 ist.</summary>
+    public static string MotionPath(string folder, PetFrame frame) =>
+        Path.Combine(folder, frame.Clip, $"{frame.Number:D4}-motion.png");
+
+    /// <summary>Das Bild, auf das sich <paramref name="frame"/> zubewegt; null, wenn es dabei stillsteht oder nichts darüber bekannt ist.</summary>
+    public PetFrame? FindNext(PetFrame frame)
+    {
+        if (Find(frame.Clip) is not { Motion: { } motion } clip || motion[frame.Number - 1] <= 0) return null;
+        if (frame.Number < clip.Frames) return frame with { Number = frame.Number + 1 };
+        return clip.Loop ? frame with { Number = 1 } : null;
+    }
 
     /// <summary>
     /// Lage auf der Bühne: Das Haustier wird <paramref name="shownHeight"/> hoch, seine Pfoten stehen auf
@@ -153,7 +197,10 @@ public sealed class PetManifest
 
     /// <summary>Lage eines Bilds, wenn sein Platz bei <paramref name="home"/> ist: Unterwegs rückt es zur Seite.</summary>
     public PetBox PlaceFrame(PetBox home, PetFrame frame) =>
-        Find(frame.Clip)?.Shift is { } shift ? home with { Left = home.Left + shift[frame.Number - 1] * home.Width / Width } : home;
+        home with { Left = home.Left + ShiftOf(frame) * home.Width / Width };
+
+    /// <summary>Um wie viele Bildpunkte ein Bild neben seinem Platz steht.</summary>
+    public int ShiftOf(PetFrame frame) => Find(frame.Clip)?.Shift?[frame.Number - 1] ?? 0;
 
     /// <summary>Bild und Lage des Balls zu einem Bild des Haustiers; null, wenn gerade keiner zu sehen ist.</summary>
     public (PetFrame Frame, PetBox Box)? PlaceBall(PetBox home, PetFrame frame)
@@ -164,11 +211,16 @@ public sealed class PetManifest
         return (new PetFrame(BallFolder, ball.Number), box);
     }
 
+    /// <summary>Das Bild des Balls zu einem Bild des Haustiers; null, wenn gerade keiner zu sehen ist.</summary>
+    public PetFrame? FindBall(PetFrame frame) =>
+        Toy is not null && Find(frame.Clip)?.Ball?[frame.Number - 1] is { } ball ? new PetFrame(BallFolder, ball.Number) : null;
+
     /// <summary>
-    /// Liest pet.json und prüft jedes genannte Bild. Gibt null zurück, wenn etwas fehlt oder nicht passt;
-    /// <paramref name="problem"/> nennt dann den Grund für das Protokoll.
+    /// Liest pet.json und prüft jedes Bild für das Aussehen <paramref name="look"/>. Gibt null zurück, wenn etwas fehlt
+    /// oder nicht passt; <paramref name="problem"/> nennt dann den Grund für das Protokoll.
     /// </summary>
-    public static PetManifest? TryLoad(string folder, out string problem)
+    /// <param name="look">Name des Unterordners. Kennt pet.json ihn nicht, gilt der erste genannte.</param>
+    public static PetManifest? TryLoad(string folder, string look, out string problem)
     {
         try
         {
@@ -183,8 +235,10 @@ public sealed class PetManifest
                 problem = "pet.json fehlt";
                 return null;
             }
-            var manifest = Parse(File.ReadAllBytes(file), out problem);
+            var manifest = Parse(File.ReadAllBytes(file), out var looks, out problem);
             if (manifest is null) return null;
+            manifest.Look = looks.Contains(look) ? look : looks.FirstOrDefault() ?? "";
+            manifest.Folder = Path.Combine(folder, manifest.Look);
             problem = FirstDamagedFrame(folder, manifest) ?? "";
             return problem.Length == 0 ? manifest : null;
         }
@@ -195,8 +249,9 @@ public sealed class PetManifest
         }
     }
 
-    private static PetManifest? Parse(byte[] utf8Json, out string problem)
+    private static PetManifest? Parse(byte[] utf8Json, out IReadOnlyList<string> looks, out string problem)
     {
+        looks = [];
         JsonDocument document;
         try
         {
@@ -207,11 +262,12 @@ public sealed class PetManifest
             problem = "pet.json ist kein gültiges JSON";
             return null;
         }
-        using (document) return ParseRoot(document.RootElement, out problem);
+        using (document) return ParseRoot(document.RootElement, out looks, out problem);
     }
 
-    private static PetManifest? ParseRoot(JsonElement root, out string problem)
+    private static PetManifest? ParseRoot(JsonElement root, out IReadOnlyList<string> looks, out string problem)
     {
+        looks = [];
         if (root.ValueKind != JsonValueKind.Object)
         {
             problem = "pet.json ist kein gültiges JSON";
@@ -229,9 +285,39 @@ public sealed class PetManifest
         if (!TryInt(root, "feet_y", out int feetY) || feetY < 1 || feetY > height) return Fail("feet_y", out problem);
         if (!TryInt(root, "height_px", out int heightPx) || heightPx < 1 || heightPx > height) return Fail("height_px", out problem);
         if (!TryToy(root, out var toy)) return Fail("ball", out problem);
-        return ParseClips(root, toy, out problem) is { } clips
-            ? new PetManifest(fps, width, height, feetY, heightPx, clips, toy)
-            : null;
+        if (!TryLooks(root, out looks)) return Fail("looks", out problem);
+        if (!TryMapSize(root, "light", out var light)) return Fail("light", out problem);
+        if (!TryMapSize(root, "motion", out var motion)) return Fail("motion", out problem);
+        if (ParseClips(root, toy, out problem) is not { } clips) return null;
+        if (light is null && clips.Any(clip => clip.IsLit)) return Fail("lit", out problem);
+        if (motion is null && clips.Any(clip => clip.Motion is not null)) return Fail("motion", out problem);
+        return new PetManifest(fps, width, height, feetY, heightPx, clips, toy)
+        {
+            LightMap = light is var (lightWidth, lightHeight) ? new PetLightMap(lightWidth, lightHeight) : null,
+            MotionMap = motion is var (motionWidth, motionHeight) ? new PetMotionMap(motionWidth, motionHeight) : null,
+        };
+    }
+
+    /// <summary>Ohne den Eintrag „looks“ liegen die Folgen direkt neben pet.json und sehen in jedem Zimmer gleich aus.</summary>
+    private static bool TryLooks(JsonElement root, out IReadOnlyList<string> looks)
+    {
+        looks = [];
+        if (!root.TryGetProperty("looks", out var list)) return true;
+        if (list.ValueKind != JsonValueKind.Array) return false;
+        looks = [.. list.EnumerateArray().Select(look => look.ValueKind == JsonValueKind.String ? look.GetString() ?? "" : "")];
+        return looks.Count > 0 && looks.All(IsPlainName);
+    }
+
+    /// <summary>Größe der Licht- oder Bewegungskarten; fehlt der Eintrag, gibt es keine, und das ist kein Fehler.</summary>
+    private static bool TryMapSize(JsonElement root, string name, out (int Width, int Height)? size)
+    {
+        size = null;
+        if (!root.TryGetProperty(name, out var map) || map.ValueKind == JsonValueKind.Null) return true;
+        if (map.ValueKind != JsonValueKind.Object
+            || !TryInt(map, "width", out int width) || width is < 1 or > MaxPixels
+            || !TryInt(map, "height", out int height) || height is < 1 or > MaxPixels) return false;
+        size = (width, height);
+        return true;
     }
 
     /// <summary>Ohne den Eintrag „ball“ gibt es keinen Ball; das ist kein Fehler.</summary>
@@ -287,6 +373,8 @@ public sealed class PetManifest
             if (!TryInt(entry, "hold", out int number) || number < 1 || number > frames) return FailClip("hold", out problem);
             hold = number;
         }
+        bool isLit = entry.TryGetProperty("lit", out var lit) && lit.ValueKind == JsonValueKind.True;
+        if (!isLit && lit.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.False)) return FailClip("lit", out problem);
         if (!TryPose(entry, "start", out string start)) return FailClip("start", out problem);
         if (!TryPose(entry, "end", out string end)) return FailClip("end", out problem);
 
@@ -296,6 +384,12 @@ public sealed class PetManifest
             shift = ParseList(shifts, frames, (Parser<int>)TryDistance);
             if (shift is null) return FailClip("x", out problem);
         }
+        IReadOnlyList<double>? motion = null;
+        if (entry.TryGetProperty("motion", out var ways) && ways.ValueKind != JsonValueKind.Null)
+        {
+            motion = ParseList(ways, frames, (Parser<double>)TryWay);
+            if (motion is null) return FailClip("motion", out problem);
+        }
         IReadOnlyList<PetBall?>? track = null;
         if (entry.TryGetProperty("ball", out var spots) && spots.ValueKind != JsonValueKind.Null)
         {
@@ -304,7 +398,7 @@ public sealed class PetManifest
         }
 
         problem = "";
-        return new PetClip(name, frames, loop.GetBoolean(), hold, start, end) { Shift = shift, Ball = track };
+        return new PetClip(name, frames, loop.GetBoolean(), hold, start, end) { Shift = shift, Ball = track, IsLit = isLit, Motion = motion };
     }
 
     private delegate bool Parser<T>(JsonElement element, out T value);
@@ -326,6 +420,12 @@ public sealed class PetManifest
     {
         value = 0;
         return element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out value) && value is >= -MaxDistance and <= MaxDistance;
+    }
+
+    private static bool TryWay(JsonElement element, out double value)
+    {
+        value = 0;
+        return element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out value) && value is >= 0 and <= MaxDistance;
     }
 
     private static bool TryBall(JsonElement spot, PetToy? toy, out PetBall? value)
@@ -372,26 +472,52 @@ public sealed class PetManifest
         name.Length is >= 1 and <= MaxNameLength
         && name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_');
 
-    /// <summary>Erste Datei, die fehlt oder nicht passt, als Halbsatz fürs Protokoll; null, wenn alle Bilder da sind.</summary>
+    /// <summary>
+    /// Erste Datei, die fehlt oder nicht passt, als Halbsatz fürs Protokoll; null, wenn alle Bilder da sind. Prüft mehrere
+    /// zugleich: Nacheinander dauerten zweitausend Bilder nach dem Einschalten vier Sekunden.
+    /// </summary>
     private static string? FirstDamagedFrame(string folder, PetManifest manifest)
     {
-        foreach (var clip in manifest.Clips)
+        var files = manifest.Clips.SelectMany(clip => FramesOf(clip.Name, clip.Frames)
+            .Select(frame => new ImageFile(FramePath(manifest.Folder, frame), manifest.Width, manifest.Height)));
+        if (manifest.LightMap is { } map)
         {
-            if (FirstDamagedFrame(folder, clip.Name, clip.Frames, manifest.Width, manifest.Height) is { } damage) return damage;
+            files = files.Concat(manifest.Clips.Where(clip => clip.IsLit).SelectMany(clip => FramesOf(clip.Name, clip.Frames))
+                .Select(frame => new ImageFile(LightPath(manifest.Folder, frame), map.Width, map.Height)));
         }
-        return manifest.Toy is { } toy ? FirstDamagedFrame(folder, BallFolder, toy.Frames, toy.Size, toy.Size) : null;
+        if (manifest.MotionMap is { } motion)
+        {
+            files = files.Concat(manifest.Clips.SelectMany(clip => FramesOf(clip.Name, clip.Frames).Where(frame => clip.Motion?[frame.Number - 1] > 0))
+                .Select(frame => new ImageFile(MotionPath(manifest.Folder, frame), motion.Width, motion.Height)));
+        }
+        if (manifest.Toy is { } toy)
+        {
+            files = files.Concat(FramesOf(BallFolder, toy.Frames)
+                .Select(frame => new ImageFile(FramePath(manifest.Folder, frame), toy.Size, toy.Size)));
+        }
+        return files.AsParallel().AsOrdered().Select(file => DescribeDamage(folder, file)).FirstOrDefault(damage => damage is not null);
     }
 
-    private static string? FirstDamagedFrame(string folder, string name, int frames, int width, int height)
+    private readonly record struct ImageFile(string Path, int Width, int Height);
+
+    private static IEnumerable<PetFrame> FramesOf(string name, int count) =>
+        Enumerable.Range(1, count).Select(number => new PetFrame(name, number));
+
+    /// <summary>Was an der Datei nicht stimmt; null, wenn sie ganz ist.</summary>
+    private static string? DescribeDamage(string folder, ImageFile file)
     {
-        for (int number = 1; number <= frames; number++)
+        string shown = Path.GetRelativePath(folder, file.Path);
+        try
         {
-            string path = FramePath(folder, new PetFrame(name, number));
-            string shown = Path.GetRelativePath(folder, path);
-            if (!File.Exists(path)) return shown + " fehlt";
-            if (!IsWholePng(path, width, height)) return $"{shown} ist unvollständig oder kein PNG mit {width}×{height}";
+            if (!File.Exists(file.Path)) return shown + " fehlt";
+            return IsWholePng(file.Path, file.Width, file.Height)
+                ? null
+                : $"{shown} ist unvollständig oder kein PNG mit {file.Width}×{file.Height}";
         }
-        return null;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"{shown} ist nicht lesbar: {ex.Message}";
+        }
     }
 
     /// <summary>

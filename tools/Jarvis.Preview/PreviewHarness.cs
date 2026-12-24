@@ -21,12 +21,14 @@ internal sealed class PreviewHarness
     /// <summary>Obergrenze für Hintergrundarbeit einer Szene (Ordner lesen); sonst hinge die CI.</summary>
     private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(20);
 
-    public PreviewHarness(string tempRoot)
+    public PreviewHarness(string tempRoot, ConsoleLook look)
     {
         var paths = new AppPaths(tempRoot);
         paths.EnsureCreated();
         var store = new JsonFileStore<ConsoleSettings>(paths.SettingsFile);
-        Context = Composition.Create(paths, new ConsoleSettings(), store, new FileLog(Path.Combine(paths.LogsDirectory, "vorschau.log")),
+        var settings = new ConsoleSettings();
+        settings.Display.Look = look;
+        Context = Composition.Create(paths, settings, store, new FileLog(Path.Combine(paths.LogsDirectory, "vorschau.log")),
             new DemoPads(), demo: true, reduceMotion: true);
         Window = new MainWindow(Context, windowed: true)
         {

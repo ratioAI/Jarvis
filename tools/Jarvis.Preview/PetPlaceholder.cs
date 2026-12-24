@@ -108,6 +108,7 @@ internal static class PetPlaceholder
         new(PetClips.StandUp, 27, false, null, PetClips.Sit, PetClips.Stand),
         new(PetClips.SitDown, 27, false, null, PetClips.Stand, PetClips.Sit),
         new(PetClips.Stand, 36, true, null, PetClips.Stand, PetClips.Stand),
+        new(PetClips.LookAround, 81, false, null, PetClips.Stand, PetClips.Stand),
         new(PetClips.Arch, 40, false, null, PetClips.Stand, PetClips.Stand),
         new(PetClips.Bow, 53, false, null, PetClips.Stand, PetClips.Stand),
         new(PetClips.Circle, 67, false, null, PetClips.Stand, PetClips.Stand),

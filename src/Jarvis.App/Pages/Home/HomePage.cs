@@ -10,26 +10,38 @@ using Jarvis.App.Controls;
 using Jarvis.App.Services;
 using Jarvis.App.Shell;
 using Jarvis.Core.Input;
+using Jarvis.Core.Intro;
 
 namespace Jarvis.App.Pages.Home;
 
 /// <summary>
-/// Startbildschirm: oben die Hauptfläche mit Titel und Metadaten der gewählten Kachel, darunter Reihen, dahinter die
-/// HUD-Kulisse. Die aktive Reihe rastet immer auf derselben Höhe ein; X öffnet Optionen, Y die Suche, + das Ein/Aus-Menü.
+/// Startbildschirm: vor dem Zimmer Titel und Metadaten der gewählten Kachel, darunter die Reihen. Die aktive Reihe rastet
+/// immer auf derselben Höhe ein; X öffnet Optionen, Y die Suche, + das Ein/Aus-Menü.
 /// </summary>
 public sealed class HomePage : ConsolePage
 {
     public const double SideMargin = MainWindow.StageMargin;
-    public const double HeroTop = 190;
+    public const double HeroTop = 182;
+    /// <summary>Bis hierhin reicht der Titel; rechts davon sitzt das Haustier.</summary>
+    private const double HeroWidth = 1060;
+    /// <summary>Lange Titel stehen kleiner auf zwei Zeilen, statt nach der halben Länge abzubrechen.</summary>
+    private const double LongTitleFontSize = 60;
+    private const double LongTitleLineHeight = 70;
+    private const double MetaGap = 5;
+    private const double MetaFontSize = 26;
     /// <summary>Oberkante der aktiven Reihe; darüber bleibt Platz für die Vergrößerung der fokussierten Kachel.</summary>
-    public const double RowsTop = 548;
-    public const double RowsBottom = 1000;
-    public const double RowGap = 44;
-    private const double ScaleRoom = 24;
+    public const double RowsTop = 552;
+    public const double RowsBottom = 996;
+    public const double RowGap = 28;
+    /// <summary>Darüber verschwinden hochgerollte Reihen, damit sie nicht über die Pfoten des Haustiers laufen.</summary>
+    private const double ScaleRoom = RowsTop - RoomBackdrop.PawLineY;
     private static readonly Duration ScrollDuration = TimeSpan.FromMilliseconds(240);
 
-    private readonly TextBlock _heroTitle = new();
-    private readonly TextBlock _heroMeta = new();
+    private readonly TextBlock _heroTitle = new() { MaxWidth = HeroWidth, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock _heroMeta = new() { MaxWidth = HeroWidth, HorizontalAlignment = HorizontalAlignment.Left };
+    /// <summary>Misst die Breite eines Titels in voller Größe, ohne den gezeigten anzufassen.</summary>
+    private readonly TextBlock _titleProbe = new();
+    private readonly StackPanel _hero = new();
     private readonly StackPanel _rowsPanel = new();
     private readonly TranslateTransform _rowsShift = new();
     private readonly List<RowView> _rows = [];
@@ -42,18 +54,15 @@ public sealed class HomePage : ConsolePage
     public HomePage(ConsoleContext context) : base(context)
     {
         var root = new Canvas();
-        root.Children.Add(new HudBackdrop(hasScanLine: !context.ReduceMotion));
         _heroTitle.SetResourceReference(StyleProperty, "Text.Hero");
-        _heroTitle.MaxWidth = 1200;
+        _titleProbe.SetResourceReference(StyleProperty, "Text.Hero");
         _heroMeta.SetResourceReference(StyleProperty, "Text.Body");
         _heroMeta.SetResourceReference(TextBlock.ForegroundProperty, "TextDimBrush");
-        var hero = new StackPanel();
-        hero.Children.Add(_heroTitle);
-        _heroMeta.Margin = new Thickness(4, 10, 0, 0);
-        hero.Children.Add(_heroMeta);
-        Canvas.SetLeft(hero, SideMargin);
-        Canvas.SetTop(hero, HeroTop);
-        root.Children.Add(hero);
+        _hero.Children.Add(_heroTitle);
+        _heroMeta.FontSize = MetaFontSize;
+        _heroMeta.Margin = new Thickness(4, MetaGap, 0, 0);
+        _hero.Children.Add(_heroMeta);
+        root.Place(_hero, SideMargin, HeroTop);
 
         var viewport = new Canvas { Width = 1920, Height = RowsBottom - RowsTop + ScaleRoom, ClipToBounds = true };
         Canvas.SetTop(viewport, RowsTop - ScaleRoom);
@@ -66,6 +75,8 @@ public sealed class HomePage : ConsolePage
         foreach (var source in context.HomeRows) source.Changed += ScheduleRebuild;
         Rebuild();
     }
+
+    public override bool ShowsRoom => true;
 
     public override IReadOnlyList<Hint> Hints
     {
@@ -99,6 +110,13 @@ public sealed class HomePage : ConsolePage
             default:
                 return base.HandleAction(action);
         }
+    }
+
+    /// <summary>Baut die Seite nach dem Start Schlag für Schlag auf.</summary>
+    public void ShowEntrance(double sinceTakeoff)
+    {
+        _hero.Opacity = HomeEntrance.ComputeReveal(sinceTakeoff, HomeEntrance.TitleBeat);
+        for (int i = 0; i < _rows.Count; i++) _rows[i].ShowEntrance(sinceTakeoff, i);
     }
 
     protected override FrameworkElement? DefaultFocus() => LastFocusedTile() ?? _rows.FirstOrDefault()?.Tiles.FirstOrDefault().Tile;
@@ -150,9 +168,8 @@ public sealed class HomePage : ConsolePage
         _focusedModel = model;
         _focusedRowKey = row.Model.Key;
         _focusedIndex = index;
-        _heroTitle.Text = model.Title;
+        ShowTitle(model.Title);
         _heroMeta.Text = model.Meta ?? "";
-        Context.Navigator.SetAmbient(model.ImagePath, model.Key);
 
         bool instant = Context.ReduceMotion;
         if (_activeRow != row)
@@ -164,6 +181,25 @@ public sealed class HomePage : ConsolePage
         }
         row.ScrollTo(index, instant);
         if (hintsChange) RaiseHintsChanged();
+    }
+
+    private void ShowTitle(string title)
+    {
+        _titleProbe.Text = title;
+        _titleProbe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        bool isLong = _titleProbe.DesiredSize.Width > HeroWidth;
+        _heroTitle.Text = title;
+        _heroTitle.TextWrapping = isLong ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        if (isLong)
+        {
+            _heroTitle.FontSize = LongTitleFontSize;
+            _heroTitle.LineHeight = LongTitleLineHeight;
+            _heroTitle.MaxHeight = 2 * LongTitleLineHeight;
+            return;
+        }
+        _heroTitle.ClearValue(TextBlock.FontSizeProperty);
+        _heroTitle.ClearValue(TextBlock.LineHeightProperty);
+        _heroTitle.ClearValue(MaxHeightProperty);
     }
 
     private void ScrollRowsTo(RowView row, bool instant)

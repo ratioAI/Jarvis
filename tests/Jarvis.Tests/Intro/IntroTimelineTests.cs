@@ -1,200 +1,131 @@
+using Jarvis.Core.Pet;
 using Jarvis.Core.Intro;
 
 namespace Jarvis.Tests.Intro;
 
 public class IntroTimelineTests
 {
-    private static readonly TimeSpan FrameStep = Milliseconds(50);
+    private static readonly IntroScore Score = IntroScore.From(new MusicCues(
+        [.. new[] { 0.95, 1.27, 1.79, 4.05, 5.32, 9.62, 11, 11.55 }.Concat(Enumerable.Range(0, 60).Select(i => 12.06 + i * 0.5335)).Select(TimeSpan.FromSeconds)],
+        TimeSpan.FromSeconds(12.06)) { Beat = TimeSpan.FromSeconds(0.53) });
 
-    [Theory]
-    [InlineData(2500, 9000)]
-    [InlineData(0, 6500)]
-    [InlineData(8000, 14500)]
-    public void Ignition_FollowsFirstHit(int firstHitMilliseconds, int endMilliseconds)
+    [Fact]
+    public void Frame_StartsInTheDarkRoom()
     {
-        var timeline = new IntroTimeline(new MusicCues([], Milliseconds(firstHitMilliseconds)), isMotionReduced: false);
+        var frame = FrameAt(0);
 
-        Assert.Equal(Milliseconds(firstHitMilliseconds), timeline.Ignition);
-        Assert.Equal(Milliseconds(endMilliseconds), timeline.End);
+        Assert.All(frame.Lights, level => Assert.Equal(0, level));
+        Assert.Equal(0, frame.RoomLight);
+        Assert.Equal(0, frame.Settled);
+        Assert.Equal(0, frame.Flight);
     }
 
     [Fact]
-    public void Ignition_FallsBackWithoutCuesOrWhenLate()
+    public void Frame_LightsRoomAndPetWithTheIgnition()
     {
-        var withoutCues = new IntroTimeline(null, isMotionReduced: false);
-        var late = new IntroTimeline(new MusicCues([Milliseconds(500), Milliseconds(1000)], Milliseconds(9000)), isMotionReduced: false);
+        Assert.Equal(0, FrameAt(Score.Ignition - 0.01).RoomLight);
+        var lit = FrameAt(Score.Ignition + 0.15);
 
-        Assert.Equal(Milliseconds(1200), withoutCues.Ignition);
-        Assert.Equal(Milliseconds(1200), late.Ignition);
-        // Ein zu später Einsatz macht auch die Schläge davor fraglich, deshalb laufen die Striche gleichmäßig.
-        Assert.Equal(8, late.ComputeFrame(Milliseconds(600)).CountInTotal);
-        Assert.Equal(4, late.ComputeFrame(Milliseconds(600)).CountInLit);
+        Assert.True(lit.RoomLight > 0.6);
+        Assert.InRange(Brightness(lit.PetLight.Front), 0.7, 1);
     }
 
     [Fact]
-    public void CountIn_LightsOneTickPerBeat()
+    public void Frame_KeepsThePetInTheShadowUntilTheIgnition()
     {
-        var timeline = new IntroTimeline(CountInCues(), isMotionReduced: false);
+        var buildup = Enumerable.Range(0, 1206).Select(i => FrameAt(i * 0.01)).ToList();
 
-        Assert.Equal(0, timeline.ComputeFrame(Milliseconds(400)).CountInLit);
-        Assert.Equal(2, timeline.ComputeFrame(Milliseconds(1200)).CountInLit);
-        Assert.Equal(4, timeline.ComputeFrame(Milliseconds(1200)).CountInTotal);
-        Assert.Equal(4, timeline.ComputeFrame(Milliseconds(2500)).CountInLit);
-        Assert.True(timeline.ComputeFrame(Milliseconds(1200)).CoreGlow > timeline.ComputeFrame(Milliseconds(400)).CoreGlow);
+        Assert.Contains(buildup, frame => frame.Lights.Max() > 0.9);
+        Assert.All(buildup, frame => Assert.InRange(Brightness(frame.PetLight.Front), 0.0001, 0.002));
+        // Ein Hauch von den Lichterketten zeichnet seinen Umriss, zu erkennen gibt er ihn nicht.
+        Assert.All(buildup, frame => Assert.InRange(BrightestSide(frame.PetLight), 0, 0.06));
+        Assert.Contains(buildup, frame => BrightestSide(frame.PetLight) > 0.02);
     }
 
     [Fact]
-    public void CountIn_WithoutBeatsRunsEvenlyToIgnition()
+    public void Frame_LetsTheLightsPlayOnThePetAfterTheIgnition()
     {
-        var timeline = new IntroTimeline(new MusicCues([], Milliseconds(2400)), isMotionReduced: false);
+        var show = Enumerable.Range(0, 200).Select(i => FrameAt(Score.Ignition + 3 + i * 0.05).PetLight).ToList();
 
-        Assert.Equal(8, timeline.ComputeFrame(Milliseconds(300)).CountInTotal);
-        Assert.Equal(0, timeline.ComputeFrame(Milliseconds(200)).CountInLit);
-        Assert.Equal(1, timeline.ComputeFrame(Milliseconds(300)).CountInLit);
-        Assert.Equal(4, timeline.ComputeFrame(Milliseconds(1200)).CountInLit);
-        Assert.Equal(7, timeline.ComputeFrame(Milliseconds(2399)).CountInLit);
-        Assert.Equal(8, timeline.ComputeFrame(Milliseconds(2400)).CountInLit);
+        Assert.True(show.Min(light => Brightness(light.Front)) > 0.3);
+        foreach (var side in new Func<PetLight, LightColor>[] { light => light.Behind, light => light.Left, light => light.Near })
+            Assert.True(show.Max(light => Brightness(side(light))) > show.Min(light => Brightness(side(light))) + 0.4);
+        Assert.Contains(show, light => light.Left.Blue > 2 * light.Left.Red);
+        Assert.Contains(show, light => light.Left.Red > 1.4 * light.Left.Blue);
+    }
+
+    private static double Brightness(LightColor color) => (color.Red + color.Green + color.Blue) / 3;
+
+    private static double BrightestSide(PetLight light) => new[] { light.Behind, light.Left, light.Near }.Max(Brightness);
+
+    [Fact]
+    public void Frame_KeepsTheRoomLitUntilTheFinale()
+    {
+        for (double at = Score.Ignition + 0.1; at < Score.Finale; at += 0.1) Assert.InRange(FrameAt(at).RoomLight, 0.35, 1);
     }
 
     [Fact]
-    public void Phases_RunInOrder()
+    public void Frame_SettlesAfterTheFinaleAndThenFliesHome()
     {
-        var timeline = new IntroTimeline(CountInCues(), isMotionReduced: false);
-        TimeSpan ignition = timeline.Ignition;
-
-        Assert.Equal(0, timeline.ComputeFrame(ignition - Milliseconds(1)).Flash);
-        Assert.True(timeline.ComputeFrame(ignition + Milliseconds(100)).Flash > 0);
-        Assert.Equal(0, timeline.ComputeFrame(ignition + Milliseconds(399)).GridDraw);
-        Assert.True(timeline.ComputeFrame(ignition + Milliseconds(1000)).GridDraw > 0);
-        Assert.Equal(1, timeline.ComputeFrame(ignition + Milliseconds(3500)).GridDraw);
-        Assert.Equal(0, timeline.ComputeFrame(ignition + Milliseconds(399)).SystemsReveal);
-        Assert.Equal(1, timeline.ComputeFrame(ignition + Milliseconds(3500)).SystemsReveal);
-        Assert.Equal(0, timeline.ComputeFrame(ignition + Milliseconds(3499)).NameReveal);
-        Assert.Equal(1, timeline.ComputeFrame(ignition + Milliseconds(5500)).NameReveal);
-        Assert.Equal(1, timeline.ComputeFrame(ignition + Milliseconds(5500)).GreetingOpacity);
-        Assert.Equal(0, timeline.ComputeFrame(ignition + Milliseconds(5499)).Exit);
-        Assert.Equal(1, timeline.ComputeFrame(ignition + Milliseconds(6500)).Exit);
-        Assert.False(timeline.ComputeFrame(timeline.End - Milliseconds(1)).IsFinished);
-        Assert.True(timeline.ComputeFrame(timeline.End).IsFinished);
+        Assert.Equal(0, FrameAt(Score.Finale).Settled);
+        Assert.Equal(0, FrameAt(Score.Takeoff).Flight);
+        var landed = FrameAt(Score.Landing);
+        Assert.Equal(1, landed.Settled);
+        Assert.Equal(1, landed.Flight);
+        Assert.Equal(PetLight.Calm, landed.PetLight);
+        Assert.True(landed.IsFinished);
+        Assert.False(FrameAt(Score.Landing - 0.01).IsFinished);
     }
 
     [Fact]
-    public void RingTurn_SpinsUpAndKeepsTurning()
+    public void Frame_KeepsEveryShareBetweenZeroAndOne()
     {
-        var timeline = new IntroTimeline(CountInCues(), isMotionReduced: false);
-        TimeSpan ignition = timeline.Ignition;
-
-        Assert.Equal(0, timeline.ComputeFrame(ignition).RingTurn);
-        double previous = 0;
-        for (TimeSpan time = ignition + FrameStep; time <= timeline.End; time += FrameStep)
+        foreach (var score in new[] { Score, IntroScore.From(null) })
         {
-            double turn = timeline.ComputeFrame(time).RingTurn;
-            Assert.True(turn > previous);
-            previous = turn;
-        }
-
-        // Im Anlauf dreht es schneller als danach, damit die Zündung sichtbar Schwung hat.
-        double firstSecond = timeline.ComputeFrame(ignition + Milliseconds(1000)).RingTurn;
-        double secondSecond = timeline.ComputeFrame(ignition + Milliseconds(2000)).RingTurn - firstSecond;
-        Assert.True(firstSecond > secondSecond);
-    }
-
-    [Fact]
-    public void Values_StayInRange()
-    {
-        var timelines = new[]
-        {
-            new IntroTimeline(CountInCues(), isMotionReduced: false),
-            new IntroTimeline(null, isMotionReduced: false),
-            new IntroTimeline(new MusicCues([], TimeSpan.Zero), isMotionReduced: false),
-            new IntroTimeline(CountInCues(), isMotionReduced: true),
-        };
-
-        foreach (var timeline in timelines)
-        {
-            for (TimeSpan time = Milliseconds(-1000); time <= timeline.End + Milliseconds(2000); time += FrameStep)
+            var timeline = new IntroTimeline(score);
+            for (double at = 0; at < score.Landing + 3; at += 0.013)
             {
-                var frame = timeline.ComputeFrame(time);
-                Assert.InRange(frame.CountInLit, 0, frame.CountInTotal);
-                Assert.True(frame.RingTurn >= 0);
-                foreach (double value in ShareValues(frame)) Assert.InRange(value, 0, 1);
+                var frame = timeline.ComputeFrame(TimeSpan.FromSeconds(at));
+                double[] shares = [frame.Curtain, frame.Flight, frame.RoomLight, frame.Settled, .. frame.Lights];
+                Assert.All(shares, share => Assert.InRange(share, 0, 1));
             }
         }
     }
 
     [Fact]
-    public void Skip_EndsWithinAFewTenths()
+    public void Skip_CutsToTheHomeScreenBehindAClosedCurtain()
     {
-        var timeline = new IntroTimeline(CountInCues(), isMotionReduced: false);
+        var timeline = new IntroTimeline(Score);
+        var pressed = TimeSpan.FromSeconds(3);
 
-        timeline.SkipAt(Milliseconds(3000));
+        Assert.True(timeline.SkipAt(pressed));
 
-        Assert.True(timeline.ComputeFrame(Milliseconds(3100)).Exit > 0);
-        Assert.False(timeline.ComputeFrame(Milliseconds(3299)).IsFinished);
-        Assert.True(timeline.ComputeFrame(Milliseconds(3300)).IsFinished);
-        Assert.Equal(Milliseconds(3300), timeline.End);
+        Assert.False(timeline.HasLandedAt(pressed));
+        Assert.Equal(0, timeline.ComputeFrame(pressed).Curtain);
+        var cut = pressed + IntroTimeline.CurtainClose;
+        Assert.True(timeline.HasLandedAt(cut));
+        var behind = timeline.ComputeFrame(cut);
+        Assert.Equal(1, behind.Curtain);
+        Assert.Equal(1, behind.Flight);
+        Assert.Equal(1, behind.Settled);
+        Assert.False(behind.IsFinished);
+        var open = timeline.ComputeFrame(timeline.End);
+        Assert.Equal(0, open.Curtain);
+        Assert.True(open.IsFinished);
+        Assert.True(timeline.End - pressed <= TimeSpan.FromMilliseconds(500));
     }
 
     [Fact]
-    public void Skip_FreezesTheBuildUp()
+    public void Skip_DuringTheFlight_ChangesNothing()
     {
-        var timeline = new IntroTimeline(CountInCues(), isMotionReduced: false);
+        var timeline = new IntroTimeline(Score);
 
-        timeline.SkipAt(Milliseconds(3000));
+        Assert.False(timeline.SkipAt(TimeSpan.FromSeconds(Score.Takeoff + 0.1)));
 
-        // Während des Ausblendens soll nichts Neues mehr einlaufen, sonst blitzt der halbe Aufbau noch auf.
-        Assert.Equal(timeline.ComputeFrame(Milliseconds(3000)).SystemsReveal, timeline.ComputeFrame(Milliseconds(3200)).SystemsReveal);
-        Assert.Equal(timeline.ComputeFrame(Milliseconds(3000)).RingsDraw, timeline.ComputeFrame(Milliseconds(3200)).RingsDraw);
+        Assert.Equal(TimeSpan.FromSeconds(Score.Landing), timeline.End);
+        Assert.Equal(0, timeline.ComputeFrame(TimeSpan.FromSeconds(Score.Takeoff + 0.2)).Curtain);
     }
 
-    [Fact]
-    public void Skip_DuringExitKeepsExitGoingForward()
-    {
-        var timeline = new IntroTimeline(CountInCues(), isMotionReduced: false);
-        TimeSpan skip = timeline.Ignition + Milliseconds(5800);
-        double before = timeline.ComputeFrame(skip).Exit;
-
-        timeline.SkipAt(skip);
-
-        Assert.Equal(before, timeline.ComputeFrame(skip).Exit);
-        Assert.True(timeline.ComputeFrame(skip + Milliseconds(100)).Exit > before);
-        Assert.Equal(skip + Milliseconds(300), timeline.End);
-    }
-
-    [Fact]
-    public void Skip_AfterNaturalEndChangesNothing()
-    {
-        var timeline = new IntroTimeline(CountInCues(), isMotionReduced: false);
-        TimeSpan end = timeline.End;
-
-        timeline.SkipAt(end - Milliseconds(100));
-
-        Assert.Equal(end, timeline.End);
-    }
-
-    [Fact]
-    public void ReduceMotion_IsShortAndStill()
-    {
-        var timeline = new IntroTimeline(CountInCues(), isMotionReduced: true);
-
-        Assert.True(timeline.End <= Milliseconds(1800));
-        Assert.Equal(1, timeline.ComputeFrame(Milliseconds(100)).NameReveal);
-        Assert.Equal(1, timeline.ComputeFrame(Milliseconds(100)).GreetingOpacity);
-        for (TimeSpan time = TimeSpan.Zero; time <= timeline.End + Milliseconds(500); time += FrameStep)
-        {
-            Assert.Equal(0, timeline.ComputeFrame(time).RingTurn);
-            Assert.Equal(0, timeline.ComputeFrame(time).Flash);
-        }
-        Assert.True(timeline.ComputeFrame(timeline.End).IsFinished);
-    }
-
-    private static MusicCues CountInCues() => new([Milliseconds(500), Milliseconds(1000), Milliseconds(1500), Milliseconds(2000)], Milliseconds(2500));
-
-    private static IEnumerable<double> ShareValues(IntroFrame frame) =>
-    [
-        frame.CoreGlow, frame.Flash, frame.RingsDraw, frame.GridDraw, frame.SystemsReveal, frame.NameReveal,
-        frame.ScanLine, frame.GreetingOpacity, frame.Exit,
-    ];
-
-    private static TimeSpan Milliseconds(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
+    private static IntroFrame FrameAt(double seconds) =>
+        new IntroTimeline(Score).ComputeFrame(TimeSpan.FromSeconds(seconds));
 }

@@ -3,11 +3,15 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Jarvis.App.Shell;
 using Jarvis.Core.Diagnostics;
+using Jarvis.Core.Intro;
 using Jarvis.Core.Library;
 using Jarvis.Core.Settings;
 using Jarvis.Core.Vpn;
 
 namespace Jarvis.App.Services;
+
+/// <summary>Partitur und Uhr des Starts für alle, die darin mitspielen.</summary>
+public sealed record Opening(IntroScore Score, Func<TimeSpan> ReadTime);
 
 /// <summary>
 /// Alles, was Seiten brauchen, an einer Stelle. Die Module tauschen beim Start ihre Dienste ein; die Vorschau
@@ -76,8 +80,14 @@ public sealed class ConsoleContext
     /// <summary>Ist der Bildschirm gerade über „Bildschirm aus“ schwarz? (vom Overlay-Modul gesetzt)</summary>
     public Func<bool> IsScreenBlank { get; set; } = () => false;
 
+    /// <summary>Ist die Konsole vorn, auch mit dem Home-Menü darüber? (vom Overlay-Modul gesetzt)</summary>
+    public Func<bool> IsConsoleInFront { get; set; } = () => true;
+
     /// <summary>Liest den Ordner des Haustiers neu ein, etwa nach dem Schalter in den Einstellungen (vom Haustier gesetzt).</summary>
     public Func<Task>? ReloadPet { get; set; }
+
+    /// <summary>Endet, sobald das Haustier zum ersten Mal geladen ist oder feststeht, dass es keins gibt.</summary>
+    public Task PetLoading { get; set; } = Task.CompletedTask;
 
     /// <summary>Schließt laufendes Edge-Streaming; der Controller hat dort keinen eigenen Weg hinaus (vom Streaming-Modul gesetzt).</summary>
     public Func<Task>? StopStreaming { get; set; }
@@ -91,8 +101,14 @@ public sealed class ConsoleContext
     /// <summary>Wird beim Druck auf Home gerufen (vom Overlay-Modul gesetzt).</summary>
     public Action HomePressed { get; set; } = () => { };
 
-    /// <summary>Blendet die Startmusik aus, sobald etwas anderes den Ton braucht (vom Intro gesetzt); mehrfach rufen ist harmlos.</summary>
+    /// <summary>Blendet die Startmusik aus, sobald etwas anderes den Ton braucht; mehrfach rufen ist harmlos.</summary>
     public Action FadeOutStartMusic { get; set; } = () => { };
+
+    /// <summary>Die Startmusik, die auf dem Startbildschirm leise läuft.</summary>
+    public HomeMusic HomeMusic { get; set; } = null!;
+
+    /// <summary>Der laufende Startablauf, in dem das Haustier seinen Auftritt hat; null, sobald er vorbei ist.</summary>
+    public Opening? Opening { get; set; }
 
     public INavigator Navigator { get; set; } = null!;
     public InputRouter Input { get; set; } = null!;
@@ -103,7 +119,7 @@ public sealed class ConsoleContext
     /// <summary>Der Wächter hat die Konsole in dieser Windows-Sitzung schon einmal neu gestartet.</summary>
     public bool IsRestart { get; init; }
 
-    /// <summary>Animationen aus: Sucher und Hintergrund springen sofort (Vorschau).</summary>
+    /// <summary>Animationen aus: Fokusrahmen und Hintergrund springen sofort (Vorschau).</summary>
     public bool ReduceMotion { get; init; }
 
     public void SaveSecrets()
