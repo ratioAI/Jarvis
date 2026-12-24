@@ -12,7 +12,9 @@ public sealed class SystemSection : SettingsSection
 {
     private const string UpdateKey = "updates";
     private const string UnsignedInfo = "Die Konsole installiert nur Updates mit gültiger Signatur.";
-    private const string RestartInfo = "Der Wächter spielt das Update beim nächsten Anmelden ein.";
+    private const string RestartInfo = "Kommt, sobald Jarvis drei Minuten unbenutzt auf dem Startbildschirm steht, sonst beim nächsten Anmelden.";
+    private const string ManualRestartInfo = "Der Wächter spielt das Update beim nächsten Anmelden ein.";
+    private const string AutoUpdateInfo = "Jarvis sucht nach dem Start und dann alle zwei Stunden. Beim Spielen und Streaming lädt es nichts und startet nicht neu.";
     private const string DesktopInfo = "Windows-Desktop mit Explorer. Zurück mit der Home-Taste oder der Verknüpfung „Jarvis“.";
     private const string PhoneInfo = "Text auf dem Handy tippen, das im selben WLAN ist. Die Konsole öffnet dafür einen Port nur fürs Heimnetz.";
     private const string IdleInfo = "Nur im Menü; während Spielen und Streaming bleibt das Bild an.";
@@ -34,11 +36,12 @@ public sealed class SystemSection : SettingsSection
         var system = Context.Settings.System;
         yield return SettingRow.Info("version", "Version", Context.Updates.CurrentVersion.ToString());
         yield return UpdateRow();
-        yield return SettingRow.Toggle("updatecheck", "Beim Start nach Updates suchen", () => system.CheckForUpdates, isOn =>
+        yield return SettingRow.Toggle("updatecheck", "Updates automatisch installieren", () => system.CheckForUpdates, isOn =>
         {
             system.CheckForUpdates = isOn;
             Context.SaveSettings();
-        });
+            RaiseRowsChanged();
+        }).WithInfo(AutoUpdateInfo);
         if (Context.StartDesktopMode is { } startDesktop)
             yield return SettingRow.Action("desktop", "Desktop-Modus", null, "Starten", startDesktop).WithInfo(DesktopInfo);
         foreach (var row in PhoneRows()) yield return row;
@@ -82,7 +85,8 @@ public sealed class SystemSection : SettingsSection
         {
             UpdateState.Checking => SettingRow.Info(UpdateKey, "Nach Updates suchen", "Läuft …"),
             UpdateState.Downloading => SettingRow.Info(UpdateKey, "Update herunterladen", $"{updates.DownloadPercent} %"),
-            UpdateState.ReadyAfterRestart => SettingRow.Info(UpdateKey, $"Update {version}", "Neustart nötig").WithInfo(RestartInfo),
+            UpdateState.ReadyAfterRestart => SettingRow.Info(UpdateKey, $"Update {version}", "Neustart nötig")
+                .WithInfo(Context.Settings.System.CheckForUpdates ? RestartInfo : ManualRestartInfo),
             UpdateState.Available when updates.CanInstall =>
                 SettingRow.Action(UpdateKey, "Update herunterladen", version, "Laden", () => _ = updates.DownloadAsync()),
             UpdateState.Available =>

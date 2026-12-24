@@ -4,6 +4,7 @@ using System.Threading;
 using Jarvis.Core.Diagnostics;
 using Jarvis.Core.Settings;
 using Jarvis.Core.Updates;
+using Jarvis.Core.Watchdog;
 
 namespace Jarvis.Watchdog;
 
@@ -13,12 +14,11 @@ namespace Jarvis.Watchdog;
 /// </summary>
 internal static class Program
 {
-    private const string InstanceMutexName = @"Local\Jarvis.Watchdog";
     private const string LogFileName = "waechter.log";
 
     private static int Main()
     {
-        using var instance = new Mutex(true, InstanceMutexName, out bool isFirst);
+        using var instance = new Mutex(true, WatchdogInstance.MutexName, out bool isFirst);
         if (!isFirst) return 0;
 
         var paths = AppPaths.ForCurrentUser();
@@ -30,13 +30,14 @@ internal static class Program
 
         var settings = LoadSettings(paths, log);
         var installDirectory = AppContext.BaseDirectory;
-        var keeper = new ConsoleKeeper(installDirectory, log, new ShellRepair(log));
+        var update = new PendingUpdate(paths.UpdatesDirectory, installDirectory, installed, log);
+        var keeper = new ConsoleKeeper(installDirectory, log, new ShellRepair(log), update);
 
         // Läuft die Konsole schon (Wächter neu gestartet), ist die Sitzung längst eingerichtet.
         var running = ConsoleKeeper.FindRunning();
         if (running is null)
         {
-            ApplyPendingUpdate(paths, installDirectory, installed, log);
+            update.Apply();
             Autostart.Run(settings.System ?? new SystemSettings(), log);
         }
         else
@@ -47,27 +48,6 @@ internal static class Program
         keeper.Run(running);
         log.Write("Sitzung endet, Wächter beendet");
         return 0;
-    }
-
-    /// <summary>
-    /// Vor dem Start der Konsole, solange keine ihrer Dateien läuft. Der Wächter selbst läuft danach aus dem Ordner
-    /// .old weiter; seine neue Version startet mit der nächsten Anmeldung.
-    /// </summary>
-    private static void ApplyPendingUpdate(AppPaths paths, string installDirectory, ConsoleVersion installed, FileLog log)
-    {
-        try
-        {
-            if (UpdateInstaller.CleanUp(installDirectory) is { } problem) log.Write(problem);
-            var staged = StagedUpdate.TryGetPending(paths.UpdatesDirectory, installed);
-            if (staged is null) return;
-            log.Write($"Update {staged.Manifest.Version} wird eingespielt");
-            log.Write(UpdateInstaller.Apply(staged, installDirectory).Message);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Ein unlesbarer Update-Ordner darf den Start der Konsole nicht verhindern.
-            log.Write($"Update nicht eingespielt: {ex.Message}");
-        }
     }
 
     private static ConsoleSettings LoadSettings(AppPaths paths, FileLog log)

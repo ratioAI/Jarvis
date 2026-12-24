@@ -60,7 +60,7 @@ public partial class App : Application
         if (store.LastProblem is { } problem) log.Write(problem);
 
         _controller = new ControllerService(Dispatcher, log, settings.Input);
-        var context = Composition.Create(paths, settings, store, log, _controller, demo);
+        var context = Composition.Create(paths, settings, store, log, _controller, demo, isRestart: isRestart);
         context.RestartControllers = _controller.Restart;
         var window = new MainWindow(context, windowed);
         MainWindow = window;

@@ -51,7 +51,7 @@ $PowerSettings = @(
 $MaxLipSyncDelayMs = 2000
 $MaxSettingsBytes = 1MB
 $AdminOnlyFiles = @('*.ps1', 'Autologon64.exe')
-$UpdateLeftoverSuffixes = @('.old', '.new', '.unconfirmed', '.incomplete')
+$UpdateLeftoverSuffixes = @('.old', '.new', '.unconfirmed', '.incomplete', '.rejected')
 $script:Password = $null
 
 function Write-Step([int]$Number, [string]$Text) {

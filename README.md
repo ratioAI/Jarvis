@@ -203,9 +203,12 @@ Längere Texte lassen sich auf dem Handy tippen. In den Einstellungen einschalte
 
 - Releases tragen das Tag `v<Version>`. Jarvis liest die Release-Liste dieses Repos und nimmt das neueste `v…`; Entwürfe und Vorabversionen zählen nicht.
 - Ein Release enthält `Jarvis-win-x64.zip` (Inhalt von `publish\`), `latest.json` mit Version, Dateiname und SHA-256 des Zips, `latest.json.sig` und `SHA256SUMS.txt`. Signiert wird mit dem Update-Schlüssel, den auch Ratio VPN nutzt (ECDSA P-256).
-- Die Konsole prüft kurz nach dem Start, falls in den Einstellungen eingeschaltet. Geladen wird erst auf Wunsch unter Einstellungen → System, und nur mit gültiger Signatur. Ohne Signatur steht dort nur „Update verfügbar“.
-- Geladene Updates liegen in `updates\<Version>\`. Der Wächter prüft den SHA-256 beim nächsten Anmelden erneut, entpackt neben den Programmordner und tauscht die Dateien. Geht dabei etwas schief, baut er alles zurück und die alte Version startet. Setup-Skripte und `Autologon64.exe` aus dem Paket übernimmt er nicht.
-- Die alte Version bleibt in `Programs\Jarvis.old`, bis die neue einmal zwei Minuten am Stück lief. Endet die neue dreimal kurz nach dem Start, holt der Wächter die alte zurück.
+- Die Konsole sucht 30 Sekunden nach dem Start und dann alle zwei Stunden. Antwortet GitHub nicht, versucht sie es nach fünf Minuten wieder.
+- Ein neues Update lädt sie von selbst, aber nicht beim Spielen und Streaming, und nur mit gültiger Signatur. Ohne Signatur meldet sie nur „Update verfügbar“.
+- Installiert wird, sobald drei Minuten lang niemand etwas gedrückt hat und der Startbildschirm zu sehen ist. Die Konsole beendet sich dafür, der Wächter spielt das Update ein und startet sie ohne Intro wieder. War seit dem Start der Browser offen, ist der Bildschirm aus oder gab es in dieser Windows-Sitzung schon einen Neustart, kommt das Update beim nächsten Anmelden.
+- Abschalten: Einstellungen → System → „Updates automatisch installieren“. Suchen und Laden gehen dort auch von Hand; eingespielt wird dann beim nächsten Anmelden.
+- Geladene Updates liegen in `updates\<Version>\`. Der Wächter prüft den SHA-256 vor dem Einspielen erneut, entpackt neben den Programmordner und tauscht die Dateien. Geht dabei etwas schief, baut er alles zurück und die alte Version startet. Setup-Skripte und `Autologon64.exe` aus dem Paket übernimmt er nicht.
+- Die alte Version bleibt in `Programs\Jarvis.old`, bis die neue einmal zwei Minuten am Stück lief. Endet die neue dreimal kurz nach dem Start, holt der Wächter die alte zurück. Diese Version lädt die Konsole danach nicht mehr von selbst, nur noch auf Knopfdruck.
 - Lässt sich beim Zurückbauen ein Eintrag nicht verschieben, tauscht der Wächter nichts mehr und schreibt „Rückbau unvollständig“ ins Protokoll. Dann `setup-jarvis.ps1` erneut ausführen.
 - Ohne Netz oder bei einem Ratenlimit von GitHub bleibt es still; der Grund steht in `logs\konsole.log`.
 - Repo und Tag-Präfix stehen in `settings.json` (`system.updateRepository`, `system.updateTagPrefix`).
@@ -248,7 +251,7 @@ Danach auf GitHub ein Release mit dem Tag `vX.Y.Z` anlegen, nicht als Vorabversi
 
 `Jarvis.Watchdog.exe` ist die Shell des Kontos und hat kein Fenster.
 
-- Beim Anmelden spielt er ein geladenes Update ein.
+- Beim Anmelden und vor jedem Neustart der Konsole spielt er ein geladenes Update ein, höchstens eines je Anmeldung.
 - Er startet Steam mit `-silent` (abschaltbar) und die Autostart-Programme aus den Einstellungen, weil es ohne Explorer keinen Autostart gibt.
 - Er startet die Konsole und nach jedem Ende eine Sekunde später neu, dann ohne Intro. Endet sie mehr als fünfmal in zwei Minuten, wartet er 30 Sekunden.
 - Läuft schon eine Konsole, etwa über die Verknüpfung im Desktop-Modus gestartet, übernimmt er sie, statt eine zweite zu starten.

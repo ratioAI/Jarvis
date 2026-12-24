@@ -11,7 +11,8 @@ using Jarvis.Core.Watchdog;
 namespace Jarvis.Watchdog;
 
 /// <summary>
-/// Startet die Konsole aus dem eigenen Ordner und nach jedem Ende wieder, bis Windows die Sitzung beendet.
+/// Startet die Konsole aus dem eigenen Ordner und nach jedem Ende wieder, bis Windows die Sitzung beendet. Liegt ein
+/// geladenes Update bereit, spielt er es dazwischen ein.
 /// Startet sie gar nicht oder stürzt sie gleich wieder ab, holt er nach einem Update die alte Version zurück und
 /// öffnet sonst einmal den Explorer, damit der PC ohne Konsole bedienbar bleibt.
 /// </summary>
@@ -26,16 +27,18 @@ internal sealed class ConsoleKeeper
     private readonly string _installDirectory;
     private readonly FileLog _log;
     private readonly ShellRepair _shell;
+    private readonly PendingUpdate _update;
     private readonly RestartPolicy _policy = new();
     private readonly StartFailureCounter _failures = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DateTimeOffset _epoch = DateTimeOffset.UtcNow;
 
-    public ConsoleKeeper(string installDirectory, FileLog log, ShellRepair shell)
+    public ConsoleKeeper(string installDirectory, FileLog log, ShellRepair shell, PendingUpdate update)
     {
         _installDirectory = installDirectory;
         _log = log;
         _shell = shell;
+        _update = update;
     }
 
     /// <summary>Eine Konsole dieser Sitzung, die schon läuft, z. B. wenn der Wächter selbst neu gestartet wurde.</summary>
@@ -66,7 +69,10 @@ internal sealed class ConsoleKeeper
             if (delay > RestartPolicy.NormalDelay) _log.Write($"Konsole endet wiederholt, nächster Start in {delay.TotalSeconds:0} s");
             Thread.Sleep(delay);
             if (Session.IsEnding) return;
-            console = TakeOverRunning() ?? StartConsole();
+            console = TakeOverRunning();
+            if (console is not null) continue;
+            _update.Apply();
+            console = StartConsole();
         }
     }
 

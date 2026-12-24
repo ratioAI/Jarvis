@@ -9,6 +9,7 @@ Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachan
 - Intro nach dem Anmelden: Ringe, Raster, Systemzeilen, Schriftzug und Begrüßung nach Tageszeit. Mit eigener Musikdatei zündet es auf dem ersten lauten Schlag, die leisen Schläge davor laufen als Einzähler mit. A, B oder Home überspringen. Einstellbar unter Einstellungen → Ton; nach einem Neustart durch den Wächter kommt kein Intro.
 - Die Startmusik läuft auf dem Startbildschirm weiter und blendet beim Start eines Spiels, von Streaming, Browser, Desktop-Modus oder Ein/Aus aus.
 - Haustier auf dem Startbildschirm: Jarvis spielt eigene Bildfolgen aus dem Ordner `pet` ab. Es sitzt neben dem Titel, schaut zu Meldungen hoch, läuft umher, spielt mit einem Ball und schläft vor „Bildschirm aus“ in fünf Haltungen ein. Schalter unter Einstellungen → System; ohne den Ordner ändert sich nichts.
+- Updates kommen von selbst: Jarvis sucht nach dem Start und alle zwei Stunden, lädt außerhalb von Spielen und Streaming und startet zum Installieren neu, wenn der Startbildschirm drei Minuten unbenutzt ist. Sonst kommt das Update beim nächsten Anmelden. Abschaltbar unter Einstellungen → System. Eine Version, die der Wächter wegen Abstürzen zurückgeholt hat, kommt nicht von selbst wieder.
 
 ### Geändert
 

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using Jarvis.Core.Diagnostics;
 using Jarvis.Core.Updates;
 
 namespace Jarvis.Tests.Updates;
@@ -28,6 +29,7 @@ public sealed class UpdateInstallerTests : IDisposable
 
     private string InstallDir => Path.Combine(_root, "Programs", "Jarvis");
     private string UpdatesDir => Path.Combine(_root, "updates");
+    private FileLog Log => new(Path.Combine(_root, "waechter.log"));
 
     private static ConsoleVersion V(string text) => ConsoleVersion.Parse(text);
 
@@ -190,6 +192,53 @@ public sealed class UpdateInstallerTests : IDisposable
         Assert.Null(UpdateInstaller.CleanUp(InstallDir));
         Assert.False(Directory.Exists(InstallDir + ".old"));
         Assert.False(Directory.Exists(InstallDir + ".new"));
+    }
+
+    [Fact]
+    public void RollBack_RemembersTheVersionThatFailed()
+    {
+        Assert.Null(UpdateInstaller.FindRejectedVersion(InstallDir));
+        UpdateInstaller.Apply(StageComplete("0.2.0"), InstallDir);
+        Assert.Null(UpdateInstaller.FindRejectedVersion(InstallDir));
+
+        UpdateInstaller.RollBack(InstallDir);
+
+        Assert.Equal(V("0.2.0"), UpdateInstaller.FindRejectedVersion(InstallDir));
+    }
+
+    [Fact]
+    public void Pending_IsAppliedOncePerWatchdogRun()
+    {
+        var pending = new PendingUpdate(UpdatesDir, InstallDir, V("0.1.0"), Log);
+        pending.Apply();
+        Assert.Equal("alt", Installed("Jarvis.exe"));
+
+        StageComplete("0.2.0");
+        pending.Apply();
+        Assert.Equal("neu 0.2.0", Installed("Jarvis.exe"));
+
+        StageComplete("0.3.0");
+        pending.Apply();
+        Assert.Equal("neu 0.2.0", Installed("Jarvis.exe"));
+
+        new PendingUpdate(UpdatesDir, InstallDir, V("0.2.0"), Log).Apply();
+        Assert.Equal("neu 0.3.0", Installed("Jarvis.exe"));
+    }
+
+    [Fact]
+    public void Pending_IsTriedAgainWhenSwappingWasNotPossible()
+    {
+        var pending = new PendingUpdate(UpdatesDir, InstallDir, V("0.1.0"), Log);
+        StageComplete("0.2.0");
+        // Eine Datei, wo der Ordner .old hin soll: scheitert überall gleich, eine gesperrte Datei nur unter Windows.
+        File.WriteAllText(InstallDir + ".old", "");
+        pending.Apply();
+        Assert.Equal("alt", Installed("Jarvis.exe"));
+
+        File.Delete(InstallDir + ".old");
+        pending.Apply();
+
+        Assert.Equal("neu 0.2.0", Installed("Jarvis.exe"));
     }
 
     [Fact]

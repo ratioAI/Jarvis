@@ -126,6 +126,7 @@ public sealed class PowerSettings
 
 public sealed class SystemSettings
 {
+    /// <summary>Sucht, lädt und installiert Updates von selbst; aus heißt: nur auf Knopfdruck.</summary>
     public bool CheckForUpdates { get; set; } = true;
     public string UpdateRepository { get; set; } = "ratioAI/Jarvis";
     public string UpdateTagPrefix { get; set; } = "v";

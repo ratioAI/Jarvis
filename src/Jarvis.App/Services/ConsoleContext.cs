@@ -100,6 +100,9 @@ public sealed class ConsoleContext
     /// <summary>Demo-Daten und feste Zeiten, z. B. für Vorschaubilder.</summary>
     public bool IsDemo { get; init; }
 
+    /// <summary>Der Wächter hat die Konsole in dieser Windows-Sitzung schon einmal neu gestartet.</summary>
+    public bool IsRestart { get; init; }
+
     /// <summary>Animationen aus: Sucher und Hintergrund springen sofort (Vorschau).</summary>
     public bool ReduceMotion { get; init; }
 

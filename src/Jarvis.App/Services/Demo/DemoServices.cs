@@ -160,6 +160,7 @@ public sealed class DemoLauncher : IGameLauncher
 public sealed class DemoBrowser : IBrowserService
 {
     public string? LastUrl { get; private set; }
+    public bool IsOpen => false;
 
     public void Open(string? url = null, BrowserMode mode = BrowserMode.Normal) => LastUrl = url;
 }
