@@ -18,6 +18,8 @@ public sealed class AppPaths
     public string WebViewDirectory => Path.Combine(Root, "webview");
     public string EdgeProfileDirectory => Path.Combine(Root, "edge-profile");
     public string UpdatesDirectory => Path.Combine(Root, "updates");
+    /// <summary>Bildfolgen des Haustiers. Der Ordner wird von Hand befüllt: Die Konsole legt ihn nie an und schreibt nie hinein.</summary>
+    public string PetDirectory => Path.Combine(Root, "pet");
 
     public void EnsureCreated()
     {

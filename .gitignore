@@ -6,3 +6,6 @@ publish/
 vorschau/
 *.zip
 update-signing-key.private.txt
+
+# Private Vorlagen für das Haustier: Fotos, Blender-Dateien, Renderbilder
+Peppa/

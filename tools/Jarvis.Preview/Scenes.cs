@@ -30,6 +30,14 @@ internal static class Scenes
         new Dictionary<string, Action<PreviewHarness>>(StringComparer.OrdinalIgnoreCase)
         {
             ["start"] = h => h.Show(),
+            ["start-haustier"] = h =>
+            {
+                // Die Vorschau zeichnet einen Platzhalter in ihren eigenen Ordner; echte Bilder liest sie nie.
+                PetPlaceholder.Write(h.Context.Paths.PetDirectory, PetPlaceholder.Still);
+                h.Show();
+                PreviewHarness.WaitFor(h.Context.ReloadPet!());
+                if (!h.Window.Pet.IsShowing) throw new InvalidOperationException("Der Platzhalter ist nicht zu sehen.");
+            },
             ["intro-einzaehler"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(2200)),
             ["intro-zuendung"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(2800)),
             ["intro-systeme"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(4600)),
@@ -159,6 +167,12 @@ internal static class Scenes
             ["einstellungen-vpn"] = h => OpenSettings(h, SettingsArea.Vpn),
             ["einstellungen-bibliothek"] = h => OpenSettings(h, SettingsArea.Library),
             ["einstellungen-system"] = h => OpenSettings(h, SettingsArea.System),
+            ["einstellungen-haustier"] = h =>
+            {
+                // Der Schalter erscheint nur, wenn der Ordner des Haustiers existiert.
+                PetPlaceholder.Write(h.Context.Paths.PetDirectory, PetPlaceholder.Still);
+                OpenSettings(h, SettingsArea.System);
+            },
             ["einstellungen-info"] = h =>
             {
                 // Lippensynchron hat einen Infotext; − zeigt ihn als Blatt.

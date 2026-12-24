@@ -25,6 +25,7 @@ public partial class MainWindow : Window, INavigator
     public const double StageMargin = 96;
     private static readonly TimeSpan PageTransition = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ToastFade = TimeSpan.FromMilliseconds(250);
     /// <summary>Feste Uhrzeit der Demo; mit Sekunden, damit Vorschaubilder den Sekundenbogen der Uhr zeigen.</summary>
     private static readonly TimeSpan DemoTimeOfDay = new(21, 47, 38);
     private const double DemoCpuPercent = 12;
@@ -42,6 +43,7 @@ public partial class MainWindow : Window, INavigator
         context.Navigator = this;
         Finder.Instant = context.ReduceMotion;
         Ambient.Instant = context.ReduceMotion;
+        Pet.Instant = context.ReduceMotion;
         Finder.Attach(Stage);
 
         if (windowed)
@@ -72,6 +74,8 @@ public partial class MainWindow : Window, INavigator
     public ConsoleSheet? CurrentSheet => _sheet;
     public Grid NativeLayer => NativeHost;
     public double StageScale => Math.Min(ActualWidth / StageWidth, ActualHeight / StageHeight);
+
+    public event Action<TimeSpan>? ToastShown;
 
     public void Navigate(ConsolePage page)
     {
@@ -135,11 +139,12 @@ public partial class MainWindow : Window, INavigator
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(250));
+            var fade = new DoubleAnimation(0, ToastFade);
             fade.Completed += (_, _) => ToastLayer.Children.Remove(toast);
             toast.BeginAnimation(OpacityProperty, fade);
         };
         timer.Start();
+        ToastShown?.Invoke(ToastDuration + ToastFade);
     }
 
     public void SetAmbient(string? imagePath, string? seed) => Ambient.Show(imagePath, seed);

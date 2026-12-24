@@ -96,6 +96,26 @@ public sealed class JsonFileStoreTests : IDisposable
     }
 
     [Fact]
+    public void PetSettings_DefaultsToOn_AndSurvivesNull()
+    {
+        Assert.True(new ConsoleSettings().Pet.IsEnabled);
+
+        Directory.CreateDirectory(_dir);
+        (string Json, bool Expected)[] cases =
+        [
+            ("{ }", true),
+            ("{ \"pet\": null }", true),
+            ("{ \"pet\": { \"isEnabled\": false } }", false),
+        ];
+        foreach (var (json, expected) in cases)
+        {
+            var path = Path.Combine(_dir, "haustier.json");
+            File.WriteAllText(path, json);
+            Assert.Equal(expected, new JsonFileStore<ConsoleSettings>(path).Load().Pet.IsEnabled);
+        }
+    }
+
+    [Fact]
     public void IntroSettings_Defaults()
     {
         var fresh = new ConsoleSettings();

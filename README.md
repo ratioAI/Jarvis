@@ -96,7 +96,7 @@ Links stehen die Bereiche Ton, Bild, Controller, Netzwerk, VPN, Bibliothek und S
 - **Netzwerk:** WLANs in Reichweite; A verbindet, bei gesicherten Netzen nach dem Passwort. Ein leeres Passwort nimmt ein gespeichertes Profil.
 - **VPN:** Land für Browser und obere Leiste, Status, Tunnel, IP und der Kill-Switch von Ratio VPN (Ausschalten nur nach Rückfrage).
 - **Bibliothek:** Quellen an/aus, neu scannen, Spiel hinzufügen, SteamGridDB-Schlüssel, Pfade zu Ratio Launcher und Medienordner.
-- **System:** Version und Updates, Desktop-Modus, Handy-Tastatur, Bildschirm aus nach 5 bis 60 Minuten oder nie, Steam beim Start.
+- **System:** Version und Updates, Desktop-Modus, Handy-Tastatur, Bildschirm aus nach 5 bis 60 Minuten oder nie, Steam beim Start, Haustier.
 
 ## Intro und Startmusik
 
@@ -112,6 +112,41 @@ Nach dem Anmelden spielt Jarvis ein kurzes Intro über dem Startbildschirm: Ring
   - „Name für die Begrüßung“ ist optional; leer grüßt Jarvis nur nach Tageszeit.
 - Startet der Wächter die Konsole neu, kommt kein Intro.
 - Fehlt die Datei, ist sie beschädigt oder kopiergeschützt oder gibt es kein Audiogerät, läuft das Intro still. Der Grund steht in `logs\konsole.log`.
+
+## Haustier
+
+Jarvis kann auf dem Startbildschirm ein Haustier zeigen, das rechts neben dem Titel sitzt. Bilder dafür bringt Jarvis nicht mit: Es spielt vorgerenderte Bildfolgen aus dem Ordner `%LocalAppData%\Jarvis\pet\` ab. Den Ordner legt man von Hand an. Jarvis schreibt nie hinein, und Updates lassen ihn stehen.
+
+- **Aufbau:** `pet.json` beschreibt die Folgen, daneben liegt je Folge ein Ordner mit `0001.png`, `0002.png` und so weiter (PNG mit Alpha, alle gleich groß).
+
+  ```json
+  { "version": 1, "fps": 12, "width": 1040, "height": 760, "feet_y": 723, "height_px": 600,
+    "clips": [ { "name": "sit", "frames": 64, "loop": true, "hold": null, "start": "sit", "end": "sit" } ] }
+  ```
+
+  `feet_y` ist die Bildzeile der Pfotenunterkante, `height_px` die Höhe des Tiers im Ruhebild; daraus rechnet Jarvis Größe und Lage. `hold` nennt das Bild, auf dem eine Folge stehen bleibt, solange ihr Anlass andauert. `start` und `end` sagen, in welcher Haltung eine Folge beginnt und endet. Zu jeder Haltung gehört eine Schleife mit demselben Namen.
+
+  Läuft das Tier in einer Folge umher, nennt `x` je Bild, um wie viele Bildpunkte es neben seinem Platz ist. Kommt ein Ball vor, steht in `ball` je Bild `[Spalte, Zeile, Ballbild]` oder `null`. Der Ball hat eigene quadratische Bilder im Ordner `ball_frames`; ganz oben in `pet.json` steht dafür zum Beispiel `"ball": { "frames": 24, "size": 72 }`.
+- **Folgen:** Nur `sit` muss da sein. Fehlt eine andere, wird sie nie gewählt; fehlt eine, ohne die es aus einer Haltung nicht mehr herauskäme, nimmt es diese Haltung gar nicht erst ein.
+
+  | Haltung | Folgen darin | Wege hinaus |
+  |---|---|---|
+  | `sit`: sitzt | `blink`, `slow_blink`, `lick_nose`, `tail_twitch`, `look_at_you`, `turn_left`, `turn_right`, `look_up`, `stroll`, `ball` | `lie_down` nach `lie`, `stand_up` nach `stand` |
+  | `stand`: steht | `circle`, `arch`, `bow` | `lower` nach `lie`, `sit_down` nach `sit` |
+  | `lie`: liegt wach auf den Pfoten | `stretch_lie`, `ball_lie` | `sit_up` nach `sit`, `fall_asleep` nach `sleep`, `tuck_paws` nach `loaf`, `curl_up` nach `curl`, `roll_over` und `flop_over` nach `side_up` |
+  | `sleep`: schläft auf den Pfoten | `sleep_ear` | `wake` und `startle_lying` nach `lie` |
+  | `loaf`: döst mit untergeschlagenen Pfoten | `loaf_ear` | `untuck_paws` und `startle_loaf` nach `lie` |
+  | `curl`: schläft eingerollt | `curl_ear` | `uncurl` und `startle_curl` nach `lie` |
+  | `side_up`: liegt auf der Seite, Kopf oben | | `settle_side` nach `side`, `roll_back` nach `back`, `rise_side` nach `lie` |
+  | `side`: schläft auf der Seite | `side_ear` | `wake_side` und `startle_side` nach `side_up` |
+  | `back`: schläft auf dem Rücken | `back_ear` | `wake_back` und `startle_back` nach `side_up` |
+
+- **Verhalten:** Das Haustier sitzt und macht alle paar Sekunden eine kleine Bewegung. Nach 20 Sekunden ohne Eingabe dreht der nächste Tastendruck seinen Kopf. Sitzt es, schaut es bei einer Meldung hoch, bis sie weg ist. Alle paar Minuten legt es sich für etwa eine Minute wach hin; vorher tretelt es oder steht auf und dreht sich im Kreis. Manchmal geht es stattdessen spazieren oder läuft einem Ball nach, dabei kommt es am Titel vorbei. Liegt es, angelt es ab und zu nach dem Ball.
+- **Schlaf:** Eine Minute vor „Bildschirm aus“ legt es sich schlafen: auf den Pfoten, mit untergeschlagenen Pfoten, eingerollt, auf der Seite oder auf dem Rücken, alles gleich oft. Ein Tastendruck schreckt es auf, ebenso das zurückkehrende Bild; danach steht es auf oder schläft weiter. Eine Meldung weckt es sanft, und nach einigen Minuten wacht es von selbst auf. Danach streckt es sich manchmal.
+- **Nur auf dem Startbildschirm:** In anderen Seiten, im Home-Overlay, während Spielen und Streaming ist es weg, und es wird nichts abgespielt.
+- **Schalter:** Einstellungen → System → „Haustier“. Die Zeile erscheint nur, wenn der Ordner `pet\` existiert.
+- **Fehler:** Fehlt der Ordner, fehlt ein Bild oder ist eines beschädigt, bleibt das Haustier weg. Der Grund steht in `logs\konsole.log`.
+- **Ausprobieren ohne eigene Bilder:** `Jarvis.Preview.exe --platzhalter <Ordner>` schreibt eine einfache Figur mit allen Folgen in einen leeren Ordner. Dessen Inhalt nach `pet\` kopieren.
 
 ## Bibliotheksquellen
 
@@ -234,6 +269,7 @@ Danach auf GitHub ein Release mit dem Tag `vX.Y.Z` anlegen, nicht als Vorabversi
 | `%LocalAppData%\Jarvis\logs\` | `konsole.log`, `waechter.log` (je ab 1 MB rotiert) |
 | `%LocalAppData%\Jarvis\webview\`, `edge-profile\` | Profile von Browser und Edge |
 | `%LocalAppData%\Jarvis\updates\` | geladene Updates |
+| `%LocalAppData%\Jarvis\pet\` | Bildfolgen des Haustiers, von Hand befüllt |
 | `%ProgramData%\Jarvis\setup.log` | Protokoll von Setup und Undo |
 | `HKLM\SOFTWARE\Jarvis` | Was das Setup an Energieplan und Bluetooth vorfand, für Undo |
 
@@ -273,9 +309,11 @@ src/Jarvis.Core/             plattformunabhängiger Kern, unter Linux testbar
   Audio/  Display/  Power/   Lautstärke, Equalizer-APO-Datei, Bildschirmmodi, Bildschirm aus
   Library/  Settings/        Spiele, Einstellungen, atomares Speichern
   Updates/  Watchdog/        Release-Liste, Signatur, Update einspielen, Neustart-Regel
+  Pet/                       Haustier: Beschreibung lesen, Ablauf, Bildspeicher
 src/Jarvis.App/              WPF-Oberfläche und Windows-Anbindung
   Shell/  Pages/  Controls/  Fenster, Seiten, Steuerelemente
   Overlay/  Services/        Home-Overlay, Dienste mit Demo-Varianten
+  Pet/                       Haustier: Ebene auf der Bühne, Abspieler
   Windows/                   Win32-Aufrufe
 src/Jarvis.Watchdog/         Wächter und Shell, ohne Fenster
 tests/Jarvis.Tests/          xUnit, Beispieldateien unter Samples/

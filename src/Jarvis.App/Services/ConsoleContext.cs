@@ -73,6 +73,12 @@ public sealed class ConsoleContext
     /// <summary>Läuft gerade Streaming (Edge im App-Modus)? Dann bleibt der Bildschirm an (vom Streaming-Modul gesetzt).</summary>
     public Func<bool> IsStreaming { get; set; } = () => false;
 
+    /// <summary>Ist der Bildschirm gerade über „Bildschirm aus“ schwarz? (vom Overlay-Modul gesetzt)</summary>
+    public Func<bool> IsScreenBlank { get; set; } = () => false;
+
+    /// <summary>Liest den Ordner des Haustiers neu ein, etwa nach dem Schalter in den Einstellungen (vom Haustier gesetzt).</summary>
+    public Func<Task>? ReloadPet { get; set; }
+
     /// <summary>Schließt laufendes Edge-Streaming; der Controller hat dort keinen eigenen Weg hinaus (vom Streaming-Modul gesetzt).</summary>
     public Func<Task>? StopStreaming { get; set; }
 

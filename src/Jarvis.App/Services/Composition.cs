@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Jarvis.App.Overlay;
 using Jarvis.App.Pages;
 using Jarvis.App.Pages.Home;
+using Jarvis.App.Pet;
 using Jarvis.App.Services.Demo;
 using Jarvis.App.Shell;
 using Jarvis.App.Theme;
@@ -73,6 +74,15 @@ public static class Composition
         // Auch in der Demo: die Seite legt dort kein WebView an und bewegt keinen Zeiger.
         context.Browser = new BrowserService(context);
         window.Navigate(new HomePage(context));
+        AttachPet(context, window);
+    }
+
+    /// <summary>Das Haustier auf dem Startbildschirm; ohne den Ordner „pet“ bleibt es bei einer Zeile im Protokoll.</summary>
+    private static void AttachPet(ConsoleContext context, MainWindow window)
+    {
+        var player = new PetPlayer(context, window);
+        context.ReloadPet = player.ReloadAsync;
+        _ = player.ReloadAsync();
     }
 
     /// <summary>Ein Spiel bringt eigenen Ton mit; die Startmusik weicht, sobald es läuft, nicht schon beim Druck auf A.</summary>
@@ -159,6 +169,7 @@ public static class Composition
     {
         if (!context.IsDemo) context.Volume = new SystemVolume(context.Log);
         var blanker = new ScreenBlanker(context, window);
+        context.IsScreenBlank = () => blanker.IsBlank;
         var actions = new SystemActions(context, blanker);
         var overlay = new HomeOverlay(context, window, actions);
         Action startDesktop = context.IsDemo

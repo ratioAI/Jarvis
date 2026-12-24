@@ -1,3 +1,4 @@
+using System;
 using System.Windows.Controls;
 
 namespace Jarvis.App.Shell;
@@ -28,6 +29,9 @@ public interface INavigator
     void CloseSheet();
 
     void ShowToast(string text, string? glyph = null, ToastKind kind = ToastKind.Info);
+
+    /// <summary>Eine Meldung erscheint; der Wert sagt, wie lange sie zu sehen ist. Kommt auf dem UI-Thread.</summary>
+    event Action<TimeSpan>? ToastShown;
 
     /// <summary>Umgebungslicht: Bild der gewählten Kachel oder, ohne Bild, die Farben ihres erzeugten Covers.</summary>
     void SetAmbient(string? imagePath, string? seed);

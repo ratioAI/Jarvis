@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using Jarvis.App.Controls;
 using Jarvis.App.Services;
 using Jarvis.App.Theme;
@@ -6,7 +7,7 @@ using Jarvis.Core.Settings;
 
 namespace Jarvis.App.Pages.Settings;
 
-/// <summary>System: Version und Updates, Desktop-Modus, Handy-Tastatur, Bildschirm-aus-Zeit und Steam beim Start.</summary>
+/// <summary>System: Version und Updates, Desktop-Modus, Handy-Tastatur, Bildschirm-aus-Zeit, Steam beim Start und Haustier.</summary>
 public sealed class SystemSection : SettingsSection
 {
     private const string UpdateKey = "updates";
@@ -16,6 +17,7 @@ public sealed class SystemSection : SettingsSection
     private const string PhoneInfo = "Text auf dem Handy tippen, das im selben WLAN ist. Die Konsole öffnet dafür einen Port nur fürs Heimnetz.";
     private const string IdleInfo = "Nur im Menü; während Spielen und Streaming bleibt das Bild an.";
     private const string SteamInfo = "Der Wächter startet Steam beim Anmelden im Hintergrund.";
+    private const string PetInfo = "Sitzt auf dem Startbildschirm. Seine Bilder liegen im Ordner „pet“ neben den Einstellungen.";
 
     /// <summary>0 heißt „Nie“ und steht deshalb ganz rechts.</summary>
     private static readonly int[] IdleChoices = [5, 10, 15, 30, 60, 0];
@@ -55,6 +57,17 @@ public sealed class SystemSection : SettingsSection
             system.StartSteamSilently = isOn;
             Context.SaveSettings();
         }).WithInfo(SteamInfo);
+        // Die Konsole bringt kein Haustier mit; ohne den Ordner mit seinen Bildern gäbe es hier nichts zu schalten.
+        if (Directory.Exists(Context.Paths.PetDirectory))
+        {
+            var pet = Context.Settings.Pet;
+            yield return SettingRow.Toggle("pet", "Haustier", () => pet.IsEnabled, isOn =>
+            {
+                pet.IsEnabled = isOn;
+                Context.SaveSettings();
+                _ = Context.ReloadPet?.Invoke();
+            }).WithInfo(PetInfo);
+        }
     }
 
     protected override void OnActivated() => Context.Updates.Changed += RaiseRowsChanged;

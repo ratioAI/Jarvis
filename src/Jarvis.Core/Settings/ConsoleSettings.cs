@@ -17,6 +17,7 @@ public sealed class ConsoleSettings : IJsonOnDeserialized
     public PowerSettings Power { get; set; } = new();
     public SystemSettings System { get; set; } = new();
     public IntroSettings Intro { get; set; } = new();
+    public PetSettings Pet { get; set; } = new();
 
     /// <summary>Ein von Hand auf null gesetzter Bereich bekommt seine Standardwerte, statt jeden Start abstürzen zu lassen.</summary>
     void IJsonOnDeserialized.OnDeserialized()
@@ -31,6 +32,7 @@ public sealed class ConsoleSettings : IJsonOnDeserialized
         Power ??= new();
         System ??= new();
         Intro ??= new();
+        Pet ??= new();
     }
 }
 
@@ -145,4 +147,10 @@ public sealed class IntroSettings
     public int MusicVolumePercent { get; set; } = 80;
     /// <summary>Name hinter der Begrüßung; leer = nur die Tageszeit.</summary>
     public string? GreetingName { get; set; }
+}
+
+public sealed class PetSettings
+{
+    /// <summary>Wirkt nur, wenn der Ordner „pet“ mit Bildfolgen existiert; die Konsole bringt selbst keine mit.</summary>
+    public bool IsEnabled { get; set; } = true;
 }
