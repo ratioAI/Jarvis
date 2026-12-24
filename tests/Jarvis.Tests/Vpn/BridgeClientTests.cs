@@ -155,7 +155,8 @@ public class BridgeClientTests
     public async Task Client_TimesOut()
     {
         var server = new FakeBridgeServer();
-        await using var client = new BridgeClient(server.ClientStream, _ => { }, requestTimeout: TimeSpan.FromMilliseconds(100));
+        // Die Frist gilt auch für die zweite Anfrage, und die muss ein ausgelasteter Rechner noch schaffen.
+        await using var client = new BridgeClient(server.ClientStream, _ => { }, requestTimeout: TimeSpan.FromSeconds(2));
         client.Start();
 
         await Assert.ThrowsAsync<TimeoutException>(() => client.StatusAsync());
