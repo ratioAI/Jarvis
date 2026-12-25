@@ -108,6 +108,18 @@ public static class PetClips
     public const string Stroll = "stroll";
     public const string Ball = "ball";
     public const string BallLie = "ball_lie";
+    public const string StrokeBegin = "pet_begin";
+    public const string Stroked = "petted";
+    public const string StrokeEnd = "pet_end";
+    public const string StrokeBeginLie = "pet_begin_lie";
+    public const string StrokedLie = "petted_lie";
+    public const string StrokeEndLie = "pet_end_lie";
+    public const string StrokeSideUp = "pet_side_up";
+    public const string StrokeSleep = "pet_sleep";
+    public const string StrokeSide = "pet_side";
+    public const string StrokeLoaf = "pet_loaf";
+    public const string StrokeCurl = "pet_curl";
+    public const string StrokeBack = "pet_back";
 }
 
 /// <summary>

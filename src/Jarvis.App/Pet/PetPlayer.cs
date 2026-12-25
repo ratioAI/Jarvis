@@ -29,7 +29,9 @@ public sealed class PetPlayer
 
     private readonly ConsoleContext _context;
     private readonly MainWindow _window;
-    private readonly DispatcherTimer _timer = new();
+    /// <summary>Im Rang des Zeichnens: Mit dem üblichen Rang käme er nicht dran, solange sich im Zimmer ständig etwas bewegt.</summary>
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Render);
+    private readonly PurrSound _purr;
 
     private PetBrain? _brain;
     private PetFrames? _frames;
@@ -40,6 +42,7 @@ public sealed class PetPlayer
     private Opening? _openingStart;
     private TimeSpan _frameInterval;
     private bool _isAway;
+    private bool _isPurring;
     /// <summary>Die ersten Bilder sind geladen, ab hier läuft der Takt.</summary>
     private bool _isPlaying;
     /// <summary>Der Takt ist das Zeichnen des Bildschirms und nicht <see cref="_timer"/>.</summary>
@@ -52,6 +55,7 @@ public sealed class PetPlayer
     {
         _context = context;
         _window = window;
+        _purr = new PurrSound(context.Log, window);
         _timer.Tick += (_, _) => Tick();
         context.Input.AnyInput += () => _brain?.Input(DateTimeOffset.Now);
         window.ToastShown += visibleFor => _brain?.ToastShown(DateTimeOffset.Now, visibleFor);
@@ -114,6 +118,7 @@ public sealed class PetPlayer
 
             _context.Log.Write($"Haustier geladen: {manifest.Clips.Count} Folgen");
             _isPlaying = true;
+            if (_brain is { CanBeStroked: true } brain) _context.StrokePet = () => brain.Stroke(DateTimeOffset.Now);
             SetPace(_frameInterval);
             Tick();
         }
@@ -147,6 +152,7 @@ public sealed class PetPlayer
         try
         {
             var next = PlayOpening(brain);
+            Purr(brain.IsPurring);
             // Der Auftritt kann einen Takt vor der Landung enden; bis dahin bleibt stehen, was zu sehen ist.
             if (next is null && _context.Input.Intro.IsActive) return;
             if ((next ?? LiveOn(brain)) is var (picture, upcoming))
@@ -160,6 +166,7 @@ public sealed class PetPlayer
             {
                 _isAway = true;
                 _window.Pet.Hide();
+                Purr(false);
                 frames.Clear();
             }
             SetPace(AwayInterval);
@@ -230,6 +237,15 @@ public sealed class PetPlayer
         return (picture, brain.Upcoming(ReadAhead));
     }
 
+    private void Purr(bool isPurring)
+    {
+        isPurring &= _context.Sounds.Enabled;
+        if (isPurring == _isPurring) return;
+        _isPurring = isPurring;
+        _purr.Set(isPurring);
+        _context.HomeMusic.SoftenForPurring(isPurring);
+    }
+
     private void Show(PetFrames frames, PetPicture picture, IReadOnlyList<PetFrame> upcoming)
     {
         _window.Pet.Show(picture, frames.TryGet);
@@ -265,6 +281,8 @@ public sealed class PetPlayer
         CompositionTarget.Rendering -= OnRendering;
         _isPlaying = _isDrawing = false;
         _window.Pet.Hide();
+        Purr(false);
+        _context.StrokePet = null;
         _frames?.Dispose();
         _frames = null;
         _brain = null;

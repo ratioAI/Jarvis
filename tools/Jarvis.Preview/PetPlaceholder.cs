@@ -49,6 +49,8 @@ internal static class PetPlaceholder
         [PetClips.Curl] = 80,
         [PetClips.Back] = 85,
         [PetClips.Stand] = -10,
+        [PetClips.Stroked] = -30,
+        [PetClips.StrokedLie] = 10,
     };
     /// <summary>So weit läuft die Figur nach links und wieder zurück, in Bildpunkten.</summary>
     private const double WalkDistance = 1200;
@@ -116,6 +118,18 @@ internal static class PetPlaceholder
         new(PetClips.Stroll, 224, false, null, PetClips.Sit, PetClips.Sit) { Shift = Walk(224) },
         new(PetClips.Ball, 268, false, null, PetClips.Sit, PetClips.Sit) { Shift = Walk(268), Ball = Roll(268) },
         new(PetClips.BallLie, 100, false, null, PetClips.Lie, PetClips.Lie) { Ball = Roll(100) },
+        new(PetClips.StrokeBegin, 16, false, null, PetClips.Sit, PetClips.Stroked),
+        new(PetClips.Stroked, 48, true, null, PetClips.Stroked, PetClips.Stroked),
+        new(PetClips.StrokeEnd, 24, false, null, PetClips.Stroked, PetClips.Sit),
+        new(PetClips.StrokeBeginLie, 16, false, null, PetClips.Lie, PetClips.StrokedLie),
+        new(PetClips.StrokedLie, 48, true, null, PetClips.StrokedLie, PetClips.StrokedLie),
+        new(PetClips.StrokeEndLie, 24, false, null, PetClips.StrokedLie, PetClips.Lie),
+        new(PetClips.StrokeSideUp, 46, false, null, PetClips.SideUp, PetClips.SideUp),
+        new(PetClips.StrokeSleep, 44, false, null, PetClips.Sleep, PetClips.Sleep),
+        new(PetClips.StrokeSide, 44, false, null, PetClips.Side, PetClips.Side),
+        new(PetClips.StrokeLoaf, 44, false, null, PetClips.Loaf, PetClips.Loaf),
+        new(PetClips.StrokeCurl, 44, false, null, PetClips.Curl, PetClips.Curl),
+        new(PetClips.StrokeBack, 44, false, null, PetClips.Back, PetClips.Back),
     ];
 
     /// <summary>Zwei Bilder reichen für ein Standbild der Vorschau.</summary>
@@ -214,8 +228,8 @@ internal static class PetPlaceholder
         if (clip.Name is PetClips.LookUp or PetClips.LookAtYou) headY -= LookUpShift * swing;
         bool eyesShut = clip.Name switch
         {
-            PetClips.Blink or PetClips.SlowBlink => swing > 0.5,
-            _ => (progress > 0.5 ? clip.End : clip.Start) is PetClips.Sleep or PetClips.Side or PetClips.Loaf or PetClips.Curl or PetClips.Back,
+            PetClips.Blink or PetClips.SlowBlink or PetClips.StrokeSideUp => swing > 0.5,
+            _ => (progress > 0.5 ? clip.End : clip.Start) is PetClips.Stroked or PetClips.StrokedLie or PetClips.Sleep or PetClips.Side or PetClips.Loaf or PetClips.Curl or PetClips.Back,
         };
 
         var visual = new DrawingVisual();

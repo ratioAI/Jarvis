@@ -53,6 +53,10 @@ public sealed class PetBrain
     public const double StretchShare = 0.5;
     /// <summary>Wird es innerhalb dieser Zeit müde, bricht es zu keinem Ausflug mehr auf; der längste dauert gut 22 Sekunden.</summary>
     public static readonly TimeSpan OutingLead = TimeSpan.FromSeconds(30);
+    /// <summary>So lange genießt es ein Streicheln mindestens; jeder weitere Druck verlängert es.</summary>
+    public static readonly TimeSpan StrokeLength = TimeSpan.FromSeconds(5);
+    /// <summary>So lange schläft es nach dem Streicheln noch weiter, damit es nicht davon aufzuwachen scheint.</summary>
+    public static readonly TimeSpan SleepAfterStroke = TimeSpan.FromMinutes(1);
     /// <summary>Über so viele Bilder blendet eine Reaktion in die laufende Folge ein (250 ms bei 12 Bildern je Sekunde).</summary>
     public const int FadeFrames = 3;
     public const int MinQuietLoops = 1;
@@ -88,9 +92,17 @@ public sealed class PetBrain
     private readonly Dictionary<string, PetClip> _loops = [];
     private readonly Dictionary<string, Bed> _beds = [];
     private readonly List<(PetClip Clip, int Weight)> _fidgets = [];
+    /// <summary>Wie es sich in welcher Haltung streicheln lässt.</summary>
+    private readonly Dictionary<string, Enjoyment> _enjoyments = [];
 
     /// <summary>Ein Schlafplatz. Enter führt aus der wachen Lage davor hinein.</summary>
     private sealed record Bed(PetClip Enter, PetClip? Startle, PetClip? Wake, PetClip? Ear);
+
+    /// <summary>
+    /// Ein Streicheln: Enjoy läuft, solange es dauert. Sitzend und wach liegend führen Begin und End hinein und hinaus,
+    /// sonst beginnt und endet Enjoy schon in der Haltung.
+    /// </summary>
+    private sealed record Enjoyment(PetClip Enjoy, PetClip? Begin = null, PetClip? End = null);
 
     private PetClip _clip;
     private DateTimeOffset _clipStart;
@@ -115,6 +127,10 @@ public sealed class PetBrain
     private DateTimeOffset? _startleAt;
     private DateTimeOffset _lastStartle = DateTimeOffset.MinValue;
     private bool _turnPending;
+    /// <summary>Es wurde gestreichelt, kann es aber noch nicht zeigen, etwa weil es gerade spazieren geht.</summary>
+    private bool _strokePending;
+    private DateTimeOffset _strokeUntil = DateTimeOffset.MinValue;
+    private Enjoyment? _enjoyment;
 
     private PetFrame? _shown;
     private DateTimeOffset _lastAdvance;
@@ -163,6 +179,7 @@ public sealed class PetBrain
         if (canStand && _stretch.Count > 0 && onAllFours.Count > 0) _stretch = [.. _stretch, standUp!, .. onAllFours, _sitDown!];
 
         AddBeds();
+        AddEnjoyments();
         _clip = _sit;
         _clipStart = start;
     }
@@ -199,7 +216,37 @@ public sealed class PetBrain
         _beds[pose] = bed;
     }
 
+    private void AddEnjoyments()
+    {
+        AddAwakeEnjoyment(PetClips.Sit, PetClips.StrokeBegin, PetClips.Stroked, PetClips.StrokeEnd);
+        AddAwakeEnjoyment(PetClips.Lie, PetClips.StrokeBeginLie, PetClips.StrokedLie, PetClips.StrokeEndLie);
+        AddQuietEnjoyment(PetClips.SideUp, PetClips.StrokeSideUp);
+        AddQuietEnjoyment(PetClips.Sleep, PetClips.StrokeSleep);
+        AddQuietEnjoyment(PetClips.Side, PetClips.StrokeSide);
+        AddQuietEnjoyment(PetClips.Loaf, PetClips.StrokeLoaf);
+        AddQuietEnjoyment(PetClips.Curl, PetClips.StrokeCurl);
+        AddQuietEnjoyment(PetClips.Back, PetClips.StrokeBack);
+    }
+
+    private void AddAwakeEnjoyment(string pose, string begin, string enjoy, string end)
+    {
+        if (FindLoop(enjoy) is not { } loop || Usable(begin, pose, enjoy) is not { } enter || Usable(end, enjoy, pose) is not { } leave) return;
+        _loops[enjoy] = loop;
+        _enjoyments[pose] = new Enjoyment(loop, enter, leave);
+    }
+
+    private void AddQuietEnjoyment(string pose, string enjoy)
+    {
+        if (Usable(enjoy, pose, pose) is { } clip) _enjoyments[pose] = new Enjoyment(clip);
+    }
+
     private bool IsAsleep => _beds.ContainsKey(_pose);
+
+    /// <summary>Ob es Bilder dafür hat; ältere Bilderpakete haben keine.</summary>
+    public bool CanBeStroked => _enjoyments.Count > 0;
+
+    /// <summary>Schnurrt vom ersten Druck an, auch wenn es sich erst später streicheln lässt, bis es genug hatte.</summary>
+    public bool IsPurring => _strokePending || (_enjoyment is { } enjoyment && (_clip == enjoyment.Begin || _clip == enjoyment.Enjoy));
 
     /// <summary>Übernimmt das Haustier in der Haltung, in der sein Auftritt beim Start geendet hat.</summary>
     public void TakeOver(string pose)
@@ -215,13 +262,28 @@ public sealed class PetBrain
         if (_shown is null) return;
 
         // Läuft schon die Frist nach dem Einschalten des Bildschirms, bleibt sie: Sonst schreckte es im Dunkeln auf.
-        if (IsAsleep) _startleAt = _startleAt is { } due && due > at ? due : at;
+        if (IsAsleep)
+        {
+            // Wer es streichelt, erschreckt es nicht mit dem nächsten Druck.
+            if (!IsPurring) _startleAt = _startleAt is { } due && due > at ? due : at;
+        }
         else
         {
             if (_plan == Purpose.SleepOn) _plan = Purpose.GetUp;
             if (at - _lastInput >= InputPause) _turnPending = true;
         }
         _lastInput = at;
+    }
+
+    /// <summary>Jemand streichelt es. Schläft es, schläft es weiter: Der Druck, der gerade als Eingabe kam, schreckt es nicht auf.</summary>
+    public void Stroke(DateTimeOffset at)
+    {
+        if (!CanBeStroked) return;
+        _startleAt = null;
+        _turnPending = false;
+        if (_changeAt < at + SleepAfterStroke) _changeAt = at + SleepAfterStroke;
+        _strokeUntil = at + StrokeLength;
+        if (!IsPurring) _strokePending = true;
     }
 
     /// <summary>Eine Meldung erscheint und ist <paramref name="visibleFor"/> lang zu sehen.</summary>
@@ -283,7 +345,8 @@ public sealed class PetBrain
             number++;
             if (number > clip.Frames)
             {
-                clip = planned.TryDequeue(out var next) ? next : LoopOf(clip.End);
+                clip = AfterEnjoying(clip, _lastAdvance + Offset(frames.Count))
+                    ?? (planned.TryDequeue(out var next) ? next : LoopOf(clip.End));
                 number = 1;
             }
             frames.Add(new PetFrame(clip.Name, number));
@@ -299,7 +362,16 @@ public sealed class PetBrain
         _shown = null;
         _turnPending = false;
         _planned.Clear();
+        StopEnjoying();
         return null;
+    }
+
+    /// <summary>Bricht das Streicheln ab; es sitzt oder liegt danach wieder wie zuvor.</summary>
+    private void StopEnjoying()
+    {
+        if (_enjoyment?.End is { } end && _pose == end.Start) _pose = end.End;
+        _enjoyment = null;
+        _strokePending = false;
     }
 
     private void Restart(DateTimeOffset now)
@@ -315,6 +387,14 @@ public sealed class PetBrain
     /// <summary>Anlässe, die die laufende Folge sofort unterbrechen.</summary>
     private void React(DateTimeOffset now)
     {
+        if (_strokePending && IsInPlace && _enjoyments.TryGetValue(_clip.End, out var enjoyment))
+        {
+            _strokePending = false;
+            _enjoyment = enjoyment;
+            _strokeUntil = now + StrokeLength;
+            Interrupt(enjoyment.Begin ?? enjoyment.Enjoy, now);
+            return;
+        }
         // Unterwegs passt der Anfang des Hochschauens nicht, denn das zeigt es sitzend auf seinem Platz.
         bool sitsThrough = _clip.Start == PetClips.Sit && _clip.End == PetClips.Sit && _clip.Shift is null;
         if (now < _toastUntil && _lookUp is not null && sitsThrough && _clip != _lookUp)
@@ -341,6 +421,9 @@ public sealed class PetBrain
         }
     }
 
+    /// <summary>Es bleibt in seiner Haltung an seinem Platz und spielt nicht: Dann lässt sich jederzeit etwas anderes anfangen.</summary>
+    private bool IsInPlace => _clip.Start == _clip.End && _clip.Shift is null && _clip.Ball is null;
+
     private PetClip? PickTurn()
     {
         if (_turnLeft is null || _turnRight is null) return _turnLeft ?? _turnRight;
@@ -358,6 +441,11 @@ public sealed class PetBrain
     /// <summary>Die laufende Folge ist zu Ende: Was als Nächstes kommt, beginnt nahtlos bei <paramref name="at"/>.</summary>
     private void Continue(DateTimeOffset at)
     {
+        if (AfterEnjoying(_clip, at) is { } enjoying)
+        {
+            Start(enjoying, at);
+            return;
+        }
         if (_planned.TryDequeue(out var planned))
         {
             Start(planned, at);
@@ -384,6 +472,15 @@ public sealed class PetBrain
         };
         if (next is null) Rest(at);
         else Start(next, at);
+    }
+
+    /// <summary>Was beim Streicheln auf eine seiner Folgen folgt; null, wenn sie nicht dazugehört oder es damit vorbei ist.</summary>
+    private PetClip? AfterEnjoying(PetClip clip, DateTimeOffset at)
+    {
+        if (_enjoyment is not { } enjoyment) return null;
+        if (clip == enjoyment.Begin) return enjoyment.Enjoy;
+        if (clip != enjoyment.Enjoy) return null;
+        return at < _strokeUntil ? enjoyment.Enjoy : enjoyment.End;
     }
 
     private PetClip? AfterSitting(DateTimeOffset at, bool isLoop)

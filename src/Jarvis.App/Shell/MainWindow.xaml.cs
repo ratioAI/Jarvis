@@ -221,6 +221,7 @@ public partial class MainWindow : Window, INavigator
             Key.F1 => UiAction.Info,
             Key.F2 or Key.Apps => UiAction.Options,
             Key.F3 => UiAction.Search,
+            Key.F4 => UiAction.TriggerRight,
             Key.F10 => UiAction.Menu,
             Key.F11 or Key.BrowserHome => UiAction.Home,
             Key.PageUp => UiAction.PageLeft,

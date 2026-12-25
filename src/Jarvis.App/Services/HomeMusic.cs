@@ -17,6 +17,9 @@ public sealed class HomeMusic
 {
     /// <summary>So laut im Vergleich zum Intro: gut zu hören, ohne sich vorzudrängen.</summary>
     private const double QuietLevel = 0.2;
+    /// <summary>Schnurrt das Haustier, tritt die Musik zurück: Sonst ginge das leise Schnurren darin unter.</summary>
+    private const double PurringLevel = 0.07;
+    private static readonly TimeSpan PurringFade = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(0.5);
     private static readonly TimeSpan FadeOut = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan FadeIn = TimeSpan.FromSeconds(4);
@@ -28,6 +31,7 @@ public sealed class HomeMusic
     /// <summary>Hier geht das Lied weiter, wenn es zurückkommt.</summary>
     private TimeSpan _resumeAt;
     private bool _isOpening;
+    private double _level = QuietLevel;
     /// <summary>Zählt andere Lieder und Ausgabegeräte: Was währenddessen geöffnet wurde, ist dann schon überholt.</summary>
     private int _changes;
 
@@ -61,7 +65,7 @@ public sealed class HomeMusic
         if (IsWanted && music is { IsEnding: false })
         {
             _music = music;
-            music.SettleTo(QuietLevel, length);
+            music.SettleTo(_level, length);
         }
         else music?.FadeOut(length);
         Start();
@@ -90,6 +94,12 @@ public sealed class HomeMusic
     }
 
     public void SetVolume(int percent) => _music?.SetVolume(percent);
+
+    public void SoftenForPurring(bool isPurring)
+    {
+        _level = isPurring ? PurringLevel : QuietLevel;
+        _music?.SettleTo(_level, PurringFade);
+    }
 
     private void Check()
     {
@@ -156,6 +166,6 @@ public sealed class HomeMusic
         _music = music;
         music.SetVolume(Settings.MusicVolumePercent);
         music.Play();
-        music.SettleTo(QuietLevel, FadeIn);
+        music.SettleTo(_level, FadeIn);
     }
 }

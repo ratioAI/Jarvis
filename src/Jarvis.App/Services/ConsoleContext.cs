@@ -20,6 +20,8 @@ public sealed record Opening(IntroScore Score, Func<TimeSpan> ReadTime);
 /// </summary>
 public sealed class ConsoleContext
 {
+    private Action? _strokePet;
+
     public required AppPaths Paths { get; init; }
     public required ConsoleSettings Settings { get; init; }
     public required JsonFileStore<ConsoleSettings> SettingsStore { get; init; }
@@ -86,6 +88,19 @@ public sealed class ConsoleContext
 
     /// <summary>Liest den Ordner des Haustiers neu ein, etwa nach dem Schalter in den Einstellungen (vom Haustier gesetzt).</summary>
     public Func<Task>? ReloadPet { get; set; }
+
+    /// <summary>Streichelt das Haustier (vom Haustier gesetzt); null, solange keins da ist, das sich streicheln lässt.</summary>
+    public Action? StrokePet
+    {
+        get => _strokePet;
+        set
+        {
+            _strokePet = value;
+            StrokePetChanged?.Invoke();
+        }
+    }
+
+    public event Action? StrokePetChanged;
 
     /// <summary>Endet, sobald das Haustier zum ersten Mal geladen ist oder feststeht, dass es keins gibt.</summary>
     public Task PetLoading { get; set; } = Task.CompletedTask;

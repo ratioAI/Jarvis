@@ -78,14 +78,14 @@ Von Hand bleibt danach:
 | + | Menü (Ein/Aus) | Tab-Liste | ↵ |
 | − | ⓘ Infotext | neuer Tab | Ebene `?123` |
 | L / R | Seite links/rechts | zurück / vor | Cursor |
-| ZL / ZR | – | Rechtsklick / Klick | Umschalten / – |
+| ZL / ZR | – / Haustier streicheln | Rechtsklick / Klick | Umschalten / – |
 | rechter Stick | – | scrollen | – |
 | Home | Overlay | Overlay | Overlay |
 
 - Die Tasten zählen nach Position, wie auf einem Switch-Controller: A rechts, B unten. „A/B tauschen“ in den Einstellungen nimmt die Xbox-Belegung.
 - Mehrere Controller gehen gleichzeitig. Zwei Joy-Cons sind wahlweise ein Controller oder zwei Spieler.
 - Läuft ein Spiel, reagiert die Konsole nur auf Home.
-- Ohne Controller: Pfeiltasten, Enter oder Leertaste (A), Esc oder Rücktaste (B), F1 (−), F2 (X), F3 (Y), F10 (+), F11 (Home), Bild auf/ab (L/R).
+- Ohne Controller: Pfeiltasten, Enter oder Leertaste (A), Esc oder Rücktaste (B), F1 (−), F2 (X), F3 (Y), F4 (ZR), F10 (+), F11 (Home), Bild auf/ab (L/R).
 
 ## Einstellungen
 
@@ -139,18 +139,21 @@ Jarvis kann auf dem Startbildschirm ein Haustier zeigen, das rechts neben dem Ti
 
   | Haltung | Folgen darin | Wege hinaus |
   |---|---|---|
-  | `sit`: sitzt | `blink`, `slow_blink`, `lick_nose`, `tail_twitch`, `look_at_you`, `turn_left`, `turn_right`, `look_up`, `stroll`, `ball` | `lie_down` nach `lie`, `stand_up` nach `stand` |
+  | `sit`: sitzt | `blink`, `slow_blink`, `lick_nose`, `tail_twitch`, `look_at_you`, `turn_left`, `turn_right`, `look_up`, `stroll`, `ball` | `pet_begin` nach `petted`, `lie_down` nach `lie`, `stand_up` nach `stand` |
   | `stand`: steht | `look_around`, `circle`, `arch`, `bow` | `lower` nach `lie`, `sit_down` nach `sit` |
-  | `lie`: liegt wach auf den Pfoten | `stretch_lie`, `ball_lie` | `sit_up` nach `sit`, `fall_asleep` nach `sleep`, `tuck_paws` nach `loaf`, `curl_up` nach `curl`, `roll_over` und `flop_over` nach `side_up` |
-  | `sleep`: schläft auf den Pfoten | `sleep_ear` | `wake` und `startle_lying` nach `lie` |
-  | `loaf`: döst mit untergeschlagenen Pfoten | `loaf_ear` | `untuck_paws` und `startle_loaf` nach `lie` |
-  | `curl`: schläft eingerollt | `curl_ear` | `uncurl` und `startle_curl` nach `lie` |
-  | `side_up`: liegt auf der Seite, Kopf oben | | `settle_side` nach `side`, `roll_back` nach `back`, `rise_side` nach `lie` |
-  | `side`: schläft auf der Seite | `side_ear` | `wake_side` und `startle_side` nach `side_up` |
-  | `back`: schläft auf dem Rücken | `back_ear` | `wake_back` und `startle_back` nach `side_up` |
+  | `lie`: liegt wach auf den Pfoten | `stretch_lie`, `ball_lie` | `pet_begin_lie` nach `petted_lie`, `sit_up` nach `sit`, `fall_asleep` nach `sleep`, `tuck_paws` nach `loaf`, `curl_up` nach `curl`, `roll_over` und `flop_over` nach `side_up` |
+  | `sleep`: schläft auf den Pfoten | `sleep_ear`, `pet_sleep` | `wake` und `startle_lying` nach `lie` |
+  | `loaf`: döst mit untergeschlagenen Pfoten | `loaf_ear`, `pet_loaf` | `untuck_paws` und `startle_loaf` nach `lie` |
+  | `curl`: schläft eingerollt | `curl_ear`, `pet_curl` | `uncurl` und `startle_curl` nach `lie` |
+  | `side_up`: liegt auf der Seite, Kopf oben | `pet_side_up` | `settle_side` nach `side`, `roll_back` nach `back`, `rise_side` nach `lie` |
+  | `side`: schläft auf der Seite | `side_ear`, `pet_side` | `wake_side` und `startle_side` nach `side_up` |
+  | `back`: schläft auf dem Rücken | `back_ear`, `pet_back` | `wake_back` und `startle_back` nach `side_up` |
+  | `petted`: sitzt und wird gestreichelt | | `pet_end` nach `sit` |
+  | `petted_lie`: liegt und wird gestreichelt | | `pet_end_lie` nach `lie` |
 
 - **Beim Start:** Es schläft eingerollt, bis die Lichter angehen, und schreckt dann hoch. Dafür braucht es `curl`, `startle_curl` und `sit_up`; fehlt eine davon, sitzt es einfach da. Danach steht es mit `stand_up` auf, schaut sich mit `look_around` um und blickt am Ende dieser Folge in die Kamera; ist noch Zeit, macht es einen Buckel (`arch`). Wird das Lied leise, legt es sich mit `circle` und `lower` wieder hin. Kann es nicht aufstehen, schaut es im Sitzen zu (`look_up`, `turn_left`, `turn_right`) und legt sich mit `lie_down` hin.
 - **Verhalten:** Das Haustier sitzt und macht alle paar Sekunden eine kleine Bewegung. Nach 20 Sekunden ohne Eingabe dreht der nächste Tastendruck seinen Kopf. Sitzt es, schaut es bei einer Meldung hoch, bis sie weg ist. Alle paar Minuten legt es sich für etwa eine Minute wach hin; vorher tretelt es oder steht auf und dreht sich im Kreis. Manchmal geht es stattdessen spazieren oder läuft einem Ball nach, dabei kommt es am Titel vorbei. Liegt es, angelt es ab und zu nach dem Ball.
+- **Streicheln:** ZR oder F4 auf dem Startbildschirm. Es legt die Ohren an, schließt die Augen, reckt das Kinn und schnurrt fünf bis sieben Sekunden lang; jeder weitere Druck verlängert es. Schläft es, schläft es schnurrend weiter. Ist es gerade unterwegs, schnurrt es sofort und lässt sich streicheln, sobald es wieder sitzt oder liegt. Das Schnurren erzeugt Jarvis selbst; die Musik wird so lange leiser. „Klänge“ unter Einstellungen → Ton schaltet auch das Schnurren ab. Ohne die Folgen `pet_…` und `petted…` fehlt der Tastenhinweis.
 - **Schlaf:** Eine Minute vor „Bildschirm aus“ legt es sich schlafen: auf den Pfoten, mit untergeschlagenen Pfoten, eingerollt, auf der Seite oder auf dem Rücken, alles gleich oft. Ein Tastendruck schreckt es auf, ebenso das zurückkehrende Bild; danach steht es auf oder schläft weiter. Eine Meldung weckt es sanft, und nach einigen Minuten wacht es von selbst auf. Danach streckt es sich manchmal.
 - **Nur auf dem Startbildschirm:** Dort bleibt es immer zu sehen, auch hinter dem Home-Overlay. Auf anderen Seiten und hinter Spielen und Streaming ist es weg, und es wird nichts abgespielt.
 - **Schalter:** Einstellungen → System → „Haustier“. Die Zeile erscheint nur, wenn der Ordner `pet\` existiert.

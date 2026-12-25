@@ -471,7 +471,165 @@ public sealed class PetBrainTests
         Assert.Equal(new PetFrame("sit", 13), Frame(Run(brain, 1_800_000, 1_801_000)));
     }
 
+    [Fact]
+    public void Stroke_Sitting_EnjoysItUntilTheStrokingEnds()
+    {
+        var brain = Started(Petted());
+        Run(brain, 0, 1_000);
+        Assert.True(brain.CanBeStroked);
+        brain.Input(At(1_000));
+        brain.Stroke(At(1_000));
+
+        Assert.Equal(new PetFrame("pet_begin", 1), Frame(brain.Advance(At(1_040), Home)));
+        Assert.True(brain.IsPurring);
+        // Hinein, eine Schleife von vier Sekunden, hinaus; dann sitzt es wieder und schnurrt nicht mehr.
+        Assert.Equal(["pet_begin", "petted", "pet_end", "sit"], Clips(brain, 1_040, 9_000));
+        Assert.False(brain.IsPurring);
+    }
+
+    [Fact]
+    public void Stroke_Again_GoesOnEnjoying()
+    {
+        var brain = Started(Petted());
+        brain.Stroke(At(0));
+        Run(brain, 0, 4_000);
+        brain.Stroke(At(4_000));
+        Assert.Equal("petted", Clip(Run(brain, 4_000, 9_200)));
+        Assert.Equal(["petted", "pet_end", "sit"], Clips(brain, 9_200, 13_000));
+    }
+
+    [Fact]
+    public void Stroke_LyingAwake_StaysLyingAfterwards()
+    {
+        var brain = new PetBrain(Petted(), new PowerSettings(), () => 0, T0);
+        brain.TakeOver("lie");
+        brain.Advance(T0, Home);
+        brain.Stroke(At(0));
+        Assert.Equal(["pet_begin_lie", "petted_lie", "pet_end_lie", "lie"], Clips(brain, 0, 9_000));
+    }
+
+    [Theory]
+    [InlineData("sleep", 0.0)]
+    [InlineData("loaf", 0.2)]
+    [InlineData("curl", 0.4)]
+    [InlineData("side", 0.6)]
+    [InlineData("back", 0.8)]
+    public void Stroke_Asleep_SleepsOnAndPurrs(string pose, double pick)
+    {
+        var brain = AsleepIn(pose, pick, out long now);
+        // Derselbe Druck meldet sich erst als Eingabe; davon schreckt es sonst auf.
+        brain.Input(At(now));
+        brain.Stroke(At(now));
+
+        Assert.Equal("pet_" + pose, Clip(brain.Advance(At(now + 40), Home)));
+        Assert.True(brain.IsPurring);
+        // Auch danach wacht es nicht gleich auf.
+        Assert.Equal(["pet_" + pose, pose], Clips(brain, now + 40, now + 40_000).Distinct().Where(name => !name.EndsWith("_ear")));
+        Assert.False(brain.IsPurring);
+    }
+
+    [Fact]
+    public void Stroke_ShortlyBeforeItWakes_LetsItSleepOn()
+    {
+        var brain = AsleepIn("sleep", 0, out long now);
+        long almostAwake = now + (long)PetBrain.MinNap.TotalMilliseconds - 2_000;
+        Run(brain, now, almostAwake);
+        brain.Stroke(At(almostAwake));
+        Assert.DoesNotContain("wake", Clips(brain, almostAwake, almostAwake + 50_000));
+    }
+
+    [Fact]
+    public void Input_WhileStrokedAsleep_DoesNotStartle()
+    {
+        var brain = AsleepIn("sleep", 0, out long now);
+        brain.Stroke(At(now));
+        Run(brain, now, now + 1_000);
+        brain.Input(At(now + 1_000));
+        Assert.Equal("pet_sleep", Clip(Run(brain, now + 1_000, now + 2_000)));
+    }
+
+    [Fact]
+    public void Stroke_OnAWalk_PurrsAtOnceAndEnjoysItBackInItsPlace()
+    {
+        var brain = Started(Petted());
+        long walk = UntilClip(brain, 0, "stroll");
+        brain.Stroke(At(walk));
+        Assert.Equal("stroll", Clip(brain.Advance(At(walk + 40), Home)));
+        Assert.True(brain.IsPurring);
+
+        long back = UntilClip(brain, walk, "pet_begin");
+        Assert.InRange(back - walk, 1_000, 30_000);
+        Assert.True(brain.IsPurring);
+        Assert.Equal("petted", Clip(Run(brain, back, back + 4_000)));
+    }
+
+    [Fact]
+    public void Stroke_WhileItCalmsDown_StartsOverAfterwards()
+    {
+        var brain = Started(Petted());
+        brain.Stroke(At(0));
+        long end = UntilClip(brain, 0, "pet_end");
+        brain.Stroke(At(end));
+        Assert.True(brain.IsPurring);
+        Assert.Equal(["pet_end", "sit", "pet_begin", "petted"], Clips(brain, end - 40, end + 5_000));
+    }
+
+    [Fact]
+    public void Stroke_ThenLeavingTheHomeScreen_EndsIt()
+    {
+        var brain = Started(Petted());
+        brain.Stroke(At(0));
+        Run(brain, 0, 3_000);
+        Assert.Null(brain.Advance(At(3_040), Home with { IsHomeShown = false }));
+        Assert.False(brain.IsPurring);
+        Assert.Equal("sit", Clip(brain.Advance(At(3_080), Home)));
+    }
+
+    [Fact]
+    public void Stroke_AnnouncesTheNextPictures()
+    {
+        var brain = Started(Petted());
+        brain.Stroke(At(0));
+        brain.Advance(At(40), Home);
+        var upcoming = brain.Upcoming(70);
+        Assert.Equal((new PetFrame("pet_begin", 2), new PetFrame("petted", 1), new PetFrame("pet_end", 1)), (upcoming[0], upcoming[15], upcoming[63]));
+    }
+
+    [Fact]
+    public void Stroke_WithoutItsClips_DoesNothing()
+    {
+        var brain = Started(Calm());
+        Assert.False(brain.CanBeStroked);
+        brain.Stroke(At(0));
+        Assert.Equal("sit", Clip(brain.Advance(At(40), Home)));
+        Assert.False(brain.IsPurring);
+    }
+
     private static DateTimeOffset At(long ms) => T0.AddMilliseconds(ms);
+
+    /// <summary>Lässt es in einem bestimmten Bett einschlafen; <paramref name="pick"/> ist die Stelle auf der Liste der Schlafplätze.</summary>
+    private static PetBrain AsleepIn(string pose, double pick, out long now)
+    {
+        var brain = new PetBrain(Petted(), new PowerSettings(), () => pick, T0);
+        brain.Advance(T0, Home);
+        now = UntilClip(brain, 0, pose);
+        return brain;
+    }
+
+    /// <summary>Alles, dazu das Streicheln in jeder Haltung.</summary>
+    private static PetManifest Petted() => new(12, 1040, 760, 723, 600,
+    [
+        .. Resting().Clips,
+        new("stroll", 120, false, null, "sit", "sit") { Shift = [.. Enumerable.Repeat(0, 120)] },
+        new("pet_begin", 16, false, null, "sit", "petted"),
+        new("petted", 48, true, null, "petted", "petted"),
+        new("pet_end", 24, false, null, "petted", "sit"),
+        new("pet_begin_lie", 16, false, null, "lie", "petted_lie"),
+        new("petted_lie", 48, true, null, "petted_lie", "petted_lie"),
+        new("pet_end_lie", 24, false, null, "petted_lie", "lie"),
+        new("pet_side_up", 46, false, null, "side_up", "side_up"),
+        .. new[] { "sleep", "side", "back", "loaf", "curl" }.Select(pose => new PetClip("pet_" + pose, 44, false, null, pose, pose)),
+    ]);
 
     private static PetManifest Full() => new(12, 1040, 760, 723, 600,
     [

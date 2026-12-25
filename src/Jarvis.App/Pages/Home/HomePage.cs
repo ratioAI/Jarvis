@@ -16,7 +16,7 @@ namespace Jarvis.App.Pages.Home;
 
 /// <summary>
 /// Startbildschirm: vor dem Zimmer Titel und Metadaten der gewählten Kachel, darunter die Reihen. Die aktive Reihe rastet
-/// immer auf derselben Höhe ein; X öffnet Optionen, Y die Suche, + das Ein/Aus-Menü.
+/// immer auf derselben Höhe ein; X öffnet Optionen, Y die Suche, + das Ein/Aus-Menü, ZR streichelt das Haustier.
 /// </summary>
 public sealed class HomePage : ConsolePage
 {
@@ -73,6 +73,7 @@ public sealed class HomePage : ConsolePage
         Content = root;
 
         foreach (var source in context.HomeRows) source.Changed += ScheduleRebuild;
+        context.StrokePetChanged += RaiseHintsChanged;
         Rebuild();
     }
 
@@ -85,6 +86,7 @@ public sealed class HomePage : ConsolePage
             var hints = new List<Hint> { new(UiAction.Confirm, _focusedModel?.ActionText ?? "Öffnen") };
             if (_focusedModel?.ShowOptions is not null) hints.Add(new Hint(UiAction.Options, "Optionen"));
             hints.Add(new Hint(UiAction.Search, "Suchen"));
+            if (Context.StrokePet is not null) hints.Add(new Hint(UiAction.TriggerRight, "Streicheln"));
             hints.Add(new Hint(UiAction.Menu, "Ein/Aus"));
             return hints;
         }
@@ -103,6 +105,10 @@ public sealed class HomePage : ConsolePage
             case UiAction.Menu:
                 Context.ShowPowerMenu();
                 return true;
+            case UiAction.TriggerRight when Context.StrokePet is { } stroke:
+                stroke();
+                // Kein Tastenklang: Das Haustier antwortet mit seinem Schnurren.
+                return false;
             case UiAction.PageLeft or UiAction.PageRight:
                 return JumpWithinRow(action == UiAction.PageRight);
             case UiAction.Back:
