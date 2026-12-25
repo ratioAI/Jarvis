@@ -252,6 +252,7 @@ internal sealed class WebViewDeck
         int tabId = tab.Id;
         core.Settings.AreDevToolsEnabled = false;
         if (tab.IsTv) core.Settings.UserAgent = TvUserAgent;
+        AdBlocker.Attach(core, () => _context.Settings.Browser.BlockAds);
         core.SourceChanged += (_, _) => PageChanged?.Invoke(tabId, core.Source, core.DocumentTitle);
         core.DocumentTitleChanged += (_, _) => PageChanged?.Invoke(tabId, core.Source, core.DocumentTitle);
         core.HistoryChanged += (_, _) => HistoryChanged?.Invoke(tabId);
@@ -262,6 +263,7 @@ internal sealed class WebViewDeck
         {
             // Ohne Handled öffnet WebView2 ein eigenes Fenster. Einen Popup-Blocker hat es nicht, deshalb zählen nur Klicks.
             e.Handled = true;
+            if (_context.Settings.Browser.BlockAds && AdBlockList.Contains(e.Uri)) return;
             if (e.IsUserInitiated && AddressParser.IsWebAddress(e.Uri)) NewTabRequested?.Invoke(tabId, e.Uri);
         };
         // Fremde Programme (mailto:, steam:// …) würden vor der Konsole aufgehen und ließen sich nicht bedienen.

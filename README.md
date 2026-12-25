@@ -188,6 +188,7 @@ Der Browser (WebView2) geht nur über Ratio VPN ins Netz:
 - Ratio VPN öffnet auf `127.0.0.1` einen SOCKS5-Proxy, der an ein Land gebunden ist. Der Browser startet mit `--proxy-server=socks5://127.0.0.1:<port>`, `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"` und `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`.
 - Namen löst der Proxy über den DNS-Server des Tunnels auf. Der Browser selbst fragt keinen DNS-Server.
 - Ohne bestätigte Verbindung bleibt die Seite verborgen und die Sperre erscheint. Bricht die Verbindung ab, sperrt die Konsole in unter 2 Sekunden.
+- **Werbeblocker:** Anfragen an bekannte Werbe- und Popup-Netze ([Liste](src/Jarvis.Core/Browser/AdDomains.txt)) beantwortet die Konsole selbst mit einer leeren Antwort, auch in eingebetteten Rahmen. Neue Tabs zu diesen Adressen öffnet sie nicht. Werbung, die von der Seite selbst kommt, etwa bei YouTube, bleibt; die Edge-Kacheln der Streaming-Reihe sind nicht betroffen. Schalter unter Einstellungen → System.
 - Den Kill-Switch von Ratio VPN schaltet die Konsole nur nach einer Bestätigung.
 - Solange „Jarvis erlauben“ an ist, kann jedes Programm auf dem PC den Proxy nutzen. Auf dem Konsolen-PC ist das gewollt.
 

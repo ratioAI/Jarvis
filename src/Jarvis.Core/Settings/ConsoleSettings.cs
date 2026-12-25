@@ -82,6 +82,8 @@ public sealed class QuickTile
 public sealed class BrowserSettings
 {
     public string SearchEngine { get; set; } = "duckduckgo";
+    /// <summary>Anfragen an bekannte Werbe- und Popup-Netze gar nicht erst laden.</summary>
+    public bool BlockAds { get; set; } = true;
     public List<QuickTile> QuickTiles { get; set; } = DefaultQuickTiles();
 
     /// <summary>Die IP-Prüfseite steht vorn, weil sie die Abnahme (VPN-Adresse, WebRTC, DNS) in einem Schritt zeigt.</summary>

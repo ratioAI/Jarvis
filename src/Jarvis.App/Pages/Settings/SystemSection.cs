@@ -17,6 +17,7 @@ public sealed class SystemSection : SettingsSection
     private const string AutoUpdateInfo = "Jarvis sucht nach dem Start und dann alle zwei Stunden. Beim Spielen und Streaming lädt es nichts und startet nicht neu.";
     private const string DesktopInfo = "Windows-Desktop mit Explorer. Zurück mit der Home-Taste oder der Verknüpfung „Jarvis“.";
     private const string PhoneInfo = "Text auf dem Handy tippen, das im selben WLAN ist. Die Konsole öffnet dafür einen Port nur fürs Heimnetz.";
+    private const string AdBlockInfo = "Lädt nichts von bekannten Werbe- und Popup-Netzen. Werbung, die von der Seite selbst kommt, etwa bei YouTube, bleibt.";
     private const string IdleInfo = "Nur im Menü; während Spielen und Streaming bleibt das Bild an.";
     private const string SteamInfo = "Der Wächter startet Steam beim Anmelden im Hintergrund.";
     private const string PetInfo = "Sitzt auf dem Startbildschirm. Seine Bilder liegen im Ordner „pet“ neben den Einstellungen.";
@@ -54,6 +55,12 @@ public sealed class SystemSection : SettingsSection
                     RaiseRowsChanged();
                 });
         }
+        var browser = Context.Settings.Browser;
+        yield return SettingRow.Toggle("adblock", "Werbung im Browser blockieren", () => browser.BlockAds, isOn =>
+        {
+            browser.BlockAds = isOn;
+            Context.SaveSettings();
+        }).WithInfo(AdBlockInfo);
         yield return IdleRow();
         yield return SettingRow.Toggle("steam", "Steam beim Start", () => system.StartSteamSilently, isOn =>
         {
