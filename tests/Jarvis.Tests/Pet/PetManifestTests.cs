@@ -68,6 +68,16 @@ public sealed class PetManifestTests : IDisposable
         Assert.Contains("kein gültiges JSON", Problem(pet));
     }
 
+    /// <summary>Auf einer Festplatte dauert das Öffnen aller Dateien nach dem Hochfahren eine halbe Minute.</summary>
+    [Fact]
+    public void TryLoad_DoesNotOpenThePictures()
+    {
+        string pet = WritePet();
+        using var locked = new FileStream(Path.Combine(pet, "sit", "0030.png"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.NotNull(PetManifest.TryLoad(pet, "evening", out string problem));
+        Assert.Equal("", problem);
+    }
+
     [Fact]
     public void TryLoad_FrameMissing_NamesTheFile()
     {
@@ -77,15 +87,77 @@ public sealed class PetManifestTests : IDisposable
     }
 
     [Fact]
-    public void TryLoad_FrameStillBeingCopied_IsNotReadable()
+    public void Preload_ChecksOnlyThePicturesItIsAskedFor()
     {
-        string pet = WritePet();
-        using var copying = new FileStream(Path.Combine(pet, "sit", "0030.png"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        Assert.Contains(Path.Combine("sit", "0030.png") + " ist nicht lesbar", Problem(pet));
+        string folder = WritePet();
+        CutOff(folder, "blink", "0008.png");
+        var pet = PetManifest.TryLoad(folder, "evening", out _)!;
+
+        Assert.Null(pet.Preload([new PetFrame("sit", 1), new PetFrame("blink", 7)]));
+        Assert.Contains(Path.Combine("blink", "0008.png"), pet.Preload([new PetFrame("sit", 1), new PetFrame("blink", 8)]));
+    }
+
+    /// <summary>Wer den Start überspringt, braucht die Bilder nicht mehr; die Festplatte soll dann für das Nächste frei sein.</summary>
+    [Fact]
+    public void Preload_Cancelled_StopsReading()
+    {
+        var pet = PetManifest.TryLoad(WritePet(), "evening", out _)!;
+        using var skipped = new CancellationTokenSource();
+        int read = 0;
+
+        Assert.ThrowsAny<OperationCanceledException>(() => pet.Preload(CancelAfterTen(), skipped.Token));
+        Assert.InRange(read, 10, 30);
+
+        IEnumerable<PetFrame> CancelAfterTen()
+        {
+            for (int number = 1; number <= 48; number++)
+            {
+                if (++read == 10) skipped.Cancel();
+                yield return new PetFrame("sit", number);
+            }
+        }
     }
 
     [Fact]
-    public void TryLoad_SeveralFramesDamaged_NamesTheFirst()
+    public void Preload_FrameGoneSinceLoading_NamesTheFile()
+    {
+        string folder = WritePet();
+        var pet = PetManifest.TryLoad(folder, "evening", out _)!;
+        File.Delete(Path.Combine(folder, "sit", "0001.png"));
+
+        Assert.Equal(Path.Combine("sit", "0001.png") + " fehlt", pet.Preload([new PetFrame("sit", 1)]));
+    }
+
+    [Fact]
+    public void Preload_IncludesTheMapsAndTheBallOfAPicture()
+    {
+        string looks = WriteLooks();
+        CutOff(looks, "evening", "blink", "0003-light.png");
+        Assert.Contains("0003-light.png", Preload(looks, new PetFrame("blink", 3)));
+        Directory.Delete(looks, recursive: true);
+
+        string motion = WriteMotion();
+        CutOff(motion, "blink", "0003-motion.png");
+        Assert.Contains("0003-motion.png", Preload(motion, new PetFrame("blink", 3)));
+        Assert.Null(Preload(motion, new PetFrame("blink", 2)));
+        Directory.Delete(motion, recursive: true);
+
+        string trip = WriteTrip();
+        CutOff(trip, "ball_frames", "0024.png");
+        Assert.Contains(Path.Combine("ball_frames", "0024.png"), Preload(trip, new PetFrame("fetch", 2)));
+        Assert.Null(Preload(trip, new PetFrame("fetch", 1)));
+    }
+
+    [Fact]
+    public void Preload_FrameStillBeingCopied_IsNotReadable()
+    {
+        string pet = WritePet();
+        using var copying = new FileStream(Path.Combine(pet, "sit", "0030.png"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Contains(Path.Combine("sit", "0030.png") + " ist nicht lesbar", Preload(pet, new PetFrame("sit", 30)));
+    }
+
+    [Fact]
+    public void TryLoad_SeveralFramesMissing_NamesTheFirst()
     {
         string pet = WritePet();
         foreach (int number in new[] { 40, 12, 33 }) File.Delete(Path.Combine(pet, "sit", $"{number:0000}.png"));
@@ -93,19 +165,19 @@ public sealed class PetManifestTests : IDisposable
     }
 
     [Fact]
-    public void TryLoad_FrameCutOffByAnAbortedCopy_IsDamaged()
+    public void Preload_FrameCutOffByAnAbortedCopy_IsDamaged()
     {
-        string pet = WritePet(), frame = Path.Combine(pet, "sit", "0030.png");
-        File.WriteAllBytes(frame, File.ReadAllBytes(frame)[..40]);
-        Assert.Contains(Path.Combine("sit", "0030.png") + " ist unvollständig", Problem(pet));
+        string pet = WritePet();
+        CutOff(pet, "sit", "0030.png");
+        Assert.Contains(Path.Combine("sit", "0030.png") + " ist unvollständig", Preload(pet, new PetFrame("sit", 30)));
     }
 
     [Fact]
-    public void TryLoad_FrameOfAnotherSize_IsDamaged()
+    public void Preload_FrameOfAnotherSize_IsDamaged()
     {
         string pet = WritePet();
         File.WriteAllBytes(Path.Combine(pet, "sit", "0001.png"), FakePng(440, 380));
-        Assert.Contains("1040×760", Problem(pet));
+        Assert.Contains("1040×760", Preload(pet, new PetFrame("sit", 1)));
     }
 
     [Fact]
@@ -151,11 +223,11 @@ public sealed class PetManifestTests : IDisposable
         Assert.Contains(wordInProblem, Problem(WriteTrip((clip, field, json))));
 
     [Fact]
-    public void TryLoad_BallFrameMissingOrTooBig_NamesTheFile()
+    public void BallFrameMissingOrTooBig_NamesTheFile()
     {
         string pet = WriteTrip(), frame = Path.Combine(pet, "ball_frames", "0024.png");
         File.WriteAllBytes(frame, FakePng(1040, 760));
-        Assert.Contains(Path.Combine("ball_frames", "0024.png") + " ist unvollständig oder kein PNG mit 72×72", Problem(pet));
+        Assert.Contains(Path.Combine("ball_frames", "0024.png") + " ist unvollständig oder kein PNG mit 72×72", Preload(pet, new PetFrame("fetch", 2)));
         File.Delete(frame);
         Assert.Contains(Path.Combine("ball_frames", "0024.png") + " fehlt", Problem(pet));
     }
@@ -306,6 +378,15 @@ public sealed class PetManifestTests : IDisposable
 
     private static string Problem(string folder) =>
         PetManifest.TryLoad(folder, "evening", out string problem) is null ? problem : "geladen";
+
+    private static string? Preload(string folder, PetFrame frame) => PetManifest.TryLoad(folder, "evening", out _)!.Preload([frame]);
+
+    /// <summary>So sieht eine Datei nach einem abgebrochenen Kopieren aus.</summary>
+    private static void CutOff(params string[] path)
+    {
+        string file = Path.Combine(path);
+        File.WriteAllBytes(file, File.ReadAllBytes(file)[..40]);
+    }
 
     /// <summary>Schreibt einen vollständigen Ordner; spoil ersetzt vorher ein Feld (clip "" = oberste Ebene).</summary>
     private string WritePet((string Clip, string Field, string Json)? spoil = null)

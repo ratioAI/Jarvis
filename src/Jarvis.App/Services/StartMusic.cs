@@ -90,9 +90,16 @@ public sealed class StartMusic : IDisposable
         }
     }
 
-    /// <summary>Jeder erwartbare Fehler ergibt null, weil das Intro dann still läuft, statt den Start der Konsole zu kosten.</summary>
+    /// <summary>
+    /// Öffnet das Lied für den Start und wartet dafür auf das Ausgabegerät. Jeder erwartbare Fehler ergibt null, weil das Intro
+    /// dann still läuft, statt den Start der Konsole zu kosten.
+    /// </summary>
     public static StartMusic? TryOpen(string? path, int volumePercent, FileLog log) =>
-        StartMusicFile.TryOpen(path, file => Open(file, volumePercent, log), log);
+        StartMusicFile.TryOpen(path, file =>
+        {
+            StartMusicFile.WaitForOutput(HasOutput, Thread.Sleep);
+            return Open(file, volumePercent, log);
+        }, log);
 
     /// <summary>
     /// Öffnet das Lied noch einmal an der Stelle <paramref name="at"/> und still; hörbar wird es mit <see cref="SettleTo"/>.
@@ -189,6 +196,12 @@ public sealed class StartMusic : IDisposable
         {
             if (!isReady) reader.Dispose();
         }
+    }
+
+    private static bool HasOutput()
+    {
+        using var devices = new MMDeviceEnumerator();
+        return devices.HasDefaultAudioEndpoint(DataFlow.Render, Role.Console);
     }
 
     private static float ToVolume(int percent) => Math.Clamp(percent, 0, FullPercent) / (float)FullPercent;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Jarvis.App.Shell;
 using Jarvis.Core.Diagnostics;
@@ -88,6 +89,9 @@ public sealed class ConsoleContext
 
     /// <summary>Endet, sobald das Haustier zum ersten Mal geladen ist oder feststeht, dass es keins gibt.</summary>
     public Task PetLoading { get; set; } = Task.CompletedTask;
+
+    /// <summary>Lädt alle Bilder für den Auftritt des Haustiers beim Start (vom Haustier gesetzt).</summary>
+    public Func<CancellationToken, Task> LoadPetOpening { get; set; } = _ => Task.CompletedTask;
 
     /// <summary>Schließt laufendes Edge-Streaming; der Controller hat dort keinen eigenen Weg hinaus (vom Streaming-Modul gesetzt).</summary>
     public Func<Task>? StopStreaming { get; set; }

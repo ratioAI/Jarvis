@@ -12,6 +12,8 @@ public sealed class PetOpening
     private const int LastFrameBeforeListening = 5;
     private const int FirstFrameAfterListening = 21;
     private static readonly TimeSpan GazeLength = TimeSpan.FromSeconds(1);
+    private static readonly string[] WakingClips = [PetClips.Curl, PetClips.StartleCurl, PetClips.SitUp];
+    private static readonly string[] StandingClips = [PetClips.StandUp, PetClips.Stand, PetClips.Circle, PetClips.Lower];
 
     private readonly PetManifest _manifest;
     private readonly int _fps;
@@ -39,6 +41,23 @@ public sealed class PetOpening
         EndPose = WatchAndLieDown(sit, musicEnds: (int)Math.Round((score.Finale - score.Ignition) * _fps));
         // Erst nach der Landung übernimmt das PetBrain; bis dahin wäre es sonst weg.
         if (manifest.Find(EndPose) is { } pose) Wait(pose, (int)Math.Ceiling((score.Landing - score.Ignition) * _fps));
+    }
+
+    /// <summary>
+    /// Alle Bilder, die im Auftritt vorkommen können, gleich zu welchem Lied. Wer sie vorher lädt, muss währenddessen nie auf
+    /// die Festplatte warten.
+    /// </summary>
+    public static IReadOnlyList<PetFrame> FindFrames(PetManifest manifest)
+    {
+        string[] names = [PetClips.Sit];
+        if (HasAll(manifest, WakingClips))
+        {
+            names = HasAll(manifest, StandingClips)
+                ? [.. WakingClips, .. StandingClips, PetClips.LookAround, PetClips.Arch, PetClips.Lie]
+                : [.. WakingClips, PetClips.Sit, PetClips.LookUp, PetClips.TurnLeft, PetClips.TurnRight, PetClips.LieDown, PetClips.Lie];
+        }
+        return [.. names.Select(manifest.Find).OfType<PetClip>()
+            .SelectMany(clip => Enumerable.Range(1, clip.Frames).Select(number => new PetFrame(clip.Name, number)))];
     }
 
     /// <summary>In dieser Haltung endet der Auftritt.</summary>
@@ -100,7 +119,7 @@ public sealed class PetOpening
     /// </summary>
     private string WatchAndLieDown(PetClip sit, int musicEnds)
     {
-        if (FindAll(PetClips.StandUp, PetClips.Stand, PetClips.Circle, PetClips.Lower) is [var standUp, var stand, var circle, var lower])
+        if (FindAll(StandingClips) is [var standUp, var stand, var circle, var lower])
         {
             Play(standUp);
             if (_manifest.Find(PetClips.LookAround) is { } lookAround) Play(lookAround);
@@ -143,6 +162,8 @@ public sealed class PetOpening
     private bool Fits(PetClip clip, int until) => _frames.Count + clip.Frames <= until;
 
     private int CountGaze() => (int)(GazeLength.TotalSeconds * _fps);
+
+    private static bool HasAll(PetManifest manifest, string[] names) => names.All(name => manifest.Find(name) is not null);
 
     private PetClip[] FindAll(params string[] names) => [.. names.Select(_manifest.Find).OfType<PetClip>()];
 

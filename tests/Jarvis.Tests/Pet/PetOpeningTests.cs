@@ -158,6 +158,37 @@ public class PetOpeningTests
         Assert.Null(opening.At(Seconds(Score.Landing + 0.05)));
     }
 
+    /// <summary>Ein Bild, das hier fehlt, käme beim Start erst von der Festplatte, wenn es schon zu sehen sein soll.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(PetClips.Circle)]
+    [InlineData(PetClips.LieDown)]
+    [InlineData(PetClips.Arch)]
+    [InlineData(PetClips.StartleCurl)]
+    public void FindFrames_KnowsEveryPictureOfEveryOpening(string missing)
+    {
+        var clips = All.Where(clip => clip.Name != missing).ToArray();
+        var known = PetOpening.FindFrames(new PetManifest(Fps, 1040, 760, 723, 599, clips)).ToHashSet();
+
+        foreach (var score in new[] { Score, Silent })
+        {
+            var opening = Create(score, clips);
+            for (double at = 0; opening.At(Seconds(at)) is { } picture; at += 0.5 / Fps)
+                Assert.Superset(new HashSet<PetFrame>([picture.Frame, picture.Under ?? picture.Frame, picture.Next ?? picture.Frame]), known);
+            Assert.Contains(new PetFrame(opening.EndPose, 1), known);
+        }
+    }
+
+    [Fact]
+    public void FindFrames_LeavesOutWhatTheOpeningNeverShows()
+    {
+        var clips = PetOpening.FindFrames(new PetManifest(Fps, 1040, 760, 723, 599, All)).Select(frame => frame.Clip).Distinct().ToList();
+
+        Assert.DoesNotContain(PetClips.LieDown, clips);
+        Assert.DoesNotContain(PetClips.TurnLeft, clips);
+        Assert.DoesNotContain(PetClips.Sit, clips);
+    }
+
     private static List<PetFrame> Play(PetOpening opening, IntroScore score)
     {
         var seen = new List<PetFrame>();

@@ -1,24 +1,24 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using Jarvis.App.Controls;
 using Jarvis.App.Services;
 using Jarvis.Core.Intro;
+using Jarvis.Core.Settings;
 
 namespace Jarvis.App.Shell;
 
 /// <summary>
-/// Spielt den Start zur Startmusik: zeigt erst das dunkle Zimmer, führt die Lichter dann nach der Stelle im Lied und lässt
-/// es am Ende leiser werden; dann übernimmt es <see cref="HomeMusic"/>. Ohne Musik zählt die Systemuhr.
+/// Spielt den Start zur Startmusik: zeigt das dunkle Zimmer, bis alles geladen ist, führt die Lichter dann nach der Stelle im
+/// Lied und lässt es am Ende leiser werden; dann übernimmt es <see cref="HomeMusic"/>. Ohne Musik zählt die Systemuhr.
 /// </summary>
 public sealed class IntroPlayer
 {
-    /// <summary>Länger soll niemand auf Musik oder Haustier warten, etwa weil die Dateien auf einem schlafenden Laufwerk liegen.</summary>
-    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(2);
-    /// <summary>So lange ist das dunkle Zimmer still zu sehen, bevor die Musik beginnt.</summary>
-    private static readonly TimeSpan DarkRoom = TimeSpan.FromSeconds(1.8);
+    /// <summary>Danach öffnet sich der Vorhang auch ohne Haustier: Das dunkle Zimmer zeigt, dass die Konsole läuft.</summary>
+    private static readonly TimeSpan CurtainLimit = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan CurtainRaise = TimeSpan.FromSeconds(1.3);
     /// <summary>
     /// So weit darf die Musikuhr hinter der echten Zeit zurückbleiben, etwa weil die Ausgabe immer wieder stockt. Danach
@@ -36,13 +36,16 @@ public sealed class IntroPlayer
     private readonly Stopwatch _sinceBegin = Stopwatch.StartNew();
     private readonly Stopwatch _sinceCurtain = new();
     private readonly Stopwatch _sinceStart = new();
+    /// <summary>Bricht das Laden für den Auftritt ab; die Festplatte ist dann frei für den Startbildschirm.</summary>
+    private readonly CancellationTokenSource _skipped = new();
     /// <summary>Jede Partitur beginnt im Dunkeln, das Bild dafür ist immer gleich.</summary>
     private readonly IntroFrame _darkness = new IntroTimeline(IntroScore.From(null)).ComputeFrame(TimeSpan.Zero);
     private Func<TimeSpan> _readMusicTime = () => TimeSpan.Zero;
     private TimeSpan _startTime;
     private IntroTimeline? _timeline;
     private StartMusic? _music;
-    private bool _hasTriedMusic;
+    /// <summary>Lied, Lichter und Haustier sind bereit, oder es steht fest, was davon fehlt.</summary>
+    private bool _isLoaded;
     private bool _isMusicOver;
     private bool _hasHandedOver;
     private bool _isSkipped;
@@ -72,14 +75,24 @@ public sealed class IntroPlayer
         _context.FadeOutStartMusic = () => SilenceMusic(FadeForOtherSound);
         CompositionTarget.Rendering += OnRendering;
         // Über den Dispatcher, damit nach dem Laden wieder der UI-Thread dran ist, egal von wo der Aufruf kommt.
-        _window.Dispatcher.InvokeAsync(PrepareRoomAsync);
-        _window.Dispatcher.InvokeAsync(() => LoadMusicAsync(settings.MusicPath, settings.MusicVolumePercent));
+        _window.Dispatcher.InvokeAsync(() => LoadAllAsync(settings));
+    }
+
+    private async Task LoadAllAsync(IntroSettings settings)
+    {
+        await Task.WhenAll(
+            PrepareRoomAsync(),
+            LoadMusicAsync(settings.MusicPath, settings.MusicVolumePercent),
+            _context.LoadPetOpening(_skipped.Token));
+        if (_isSkipped) return;
+        _isLoaded = true;
+        _context.Log.Write($"Start geladen nach {_sinceBegin.Elapsed.TotalSeconds:0.0} s");
     }
 
     /// <summary>Der Vorhang geht auf, sobald die Lichter geladen sind und das Haustier an seinem Platz liegt.</summary>
     private async Task PrepareRoomAsync()
     {
-        var petOrLimit = Task.WhenAny(_context.PetLoading, Task.Delay(WaitLimit));
+        var petOrLimit = Task.WhenAny(_context.PetLoading, Task.Delay(CurtainLimit));
         var images = await LoadAsync("Lichter", RoomLights.LoadImages);
         // Wer sofort überspringt, ist schon auf dem Startbildschirm; die Lichter deckten ihn sonst dauerhaft zu.
         if (_hasLeft) return;
@@ -92,7 +105,6 @@ public sealed class IntroPlayer
     private async Task LoadMusicAsync(string? path, int volumePercent)
     {
         var music = await LoadAsync("Startmusik", () => StartMusic.TryOpen(path, volumePercent, _context.Log));
-        _hasTriedMusic = true;
         if (music is null) return;
         if (_timeline is null && !_isMusicOver)
         {
@@ -125,8 +137,7 @@ public sealed class IntroPlayer
     {
         if (_timeline is null)
         {
-            bool isWaitingForMusic = !_hasTriedMusic && _sinceBegin.Elapsed < WaitLimit;
-            if (_sinceCurtain.Elapsed < DarkRoom || isWaitingForMusic)
+            if (!IntroStartRule.ShouldBegin(_sinceBegin.Elapsed, _sinceCurtain.Elapsed, _isLoaded))
             {
                 ShowDarkRoom();
                 return;
@@ -151,6 +162,7 @@ public sealed class IntroPlayer
         // Aus dem Dunkeln muss sich kein Vorhang erst schließen, der Startbildschirm kommt dann sofort.
         if (!_timeline.SkipAt(isDark ? ReadTime() - IntroTimeline.CurtainClose : ReadTime())) return;
         _isSkipped = true;
+        _skipped.Cancel();
         // Im Dunkeln hat das Lied noch nicht begonnen; dann fängt es auf dem Startbildschirm von selbst leise an.
         if (isDark) ReleaseMusic();
         HandOverMusic(FadeWhenSkipped);

@@ -82,6 +82,7 @@ public static class Composition
         var player = new PetPlayer(context, window);
         context.ReloadPet = player.ReloadAsync;
         context.PetLoading = player.ReloadAsync();
+        context.LoadPetOpening = player.LoadOpeningAsync;
     }
 
     /// <summary>

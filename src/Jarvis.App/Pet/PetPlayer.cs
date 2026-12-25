@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -59,6 +60,30 @@ public sealed class PetPlayer
     /// <summary>Liest den Ordner neu ein: beim Start und nach dem Schalter in den Einstellungen.</summary>
     // Über den Dispatcher, damit nach jedem Warten wieder der UI-Thread dran ist, egal von wo der Aufruf kommt.
     public Task ReloadAsync() => _window.Dispatcher.InvokeAsync(LoadAsync).Task.Unwrap();
+
+    /// <summary>Endet, sobald jedes Bild für den Auftritt beim Start im Speicher von Windows liegt oder niemand ihn mehr sehen will.</summary>
+    public Task LoadOpeningAsync(CancellationToken skipped) =>
+        _window.Dispatcher.InvokeAsync(() => PreloadOpeningAsync(skipped)).Task.Unwrap();
+
+    private async Task PreloadOpeningAsync(CancellationToken skipped)
+    {
+        await _context.PetLoading;
+        if (_manifest is not { } manifest) return;
+        var frames = _frames;
+        try
+        {
+            if (await Task.Run(() => manifest.Preload(PetOpening.FindFrames(manifest), skipped)) is { } damage) OnDamaged(frames, damage);
+        }
+        catch (OperationCanceledException)
+        {
+            // Übersprungen: Das Haustier sitzt schon auf dem Startbildschirm und lädt dort selbst, was es braucht.
+        }
+        // Bewusst jede Ausnahme, wie beim Laden: Kaputte Dateien nennt Preload. Was hier ankommt, ist ein Fehler im Code.
+        catch (Exception ex)
+        {
+            OnDamaged(frames, ex.ToString());
+        }
+    }
 
     private async Task LoadAsync()
     {

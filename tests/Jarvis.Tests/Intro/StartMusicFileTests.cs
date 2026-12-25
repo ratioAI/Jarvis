@@ -72,6 +72,42 @@ public sealed class StartMusicFileTests : IDisposable
     public void TryOpen_ProgrammingErrorsStayVisible() =>
         Assert.Throws<ArgumentException>(() => StartMusicFile.TryOpen<FakeMusic>(_music, _ => throw new ArgumentException("Fehler im Code"), _log));
 
+    [Fact]
+    public void WaitForOutput_ReadyAtOnce_DoesNotPause() =>
+        StartMusicFile.WaitForOutput(() => true, _ => throw new Xunit.Sdk.XunitException("keine Pause nötig"));
+
+    /// <summary>Gleich nach dem Hochfahren hat Windows das Ausgabegerät manchmal noch nicht erkannt.</summary>
+    [Fact]
+    public void WaitForOutput_ReadyLater_WaitsForIt()
+    {
+        int asked = 0, pauses = 0;
+
+        StartMusicFile.WaitForOutput(() => ++asked == 4, _ => pauses++);
+
+        Assert.Equal((4, 3), (asked, pauses));
+    }
+
+    [Fact]
+    public void WaitForOutput_NeverReady_GivesUpAfterTenSeconds()
+    {
+        var waited = TimeSpan.Zero;
+
+        StartMusicFile.WaitForOutput(() => false, pause => waited += pause);
+
+        Assert.Equal(TimeSpan.FromSeconds(10), waited);
+    }
+
+    /// <summary>Solange der Audiodienst noch startet, meldet Windows beim Nachfragen einen Fehler statt „kein Gerät“.</summary>
+    [Fact]
+    public void WaitForOutput_AskingFails_KeepsWaiting()
+    {
+        int asked = 0;
+
+        StartMusicFile.WaitForOutput(() => ++asked < 3 ? throw new COMException("Dienst läuft nicht") : true, _ => { });
+
+        Assert.Equal(3, asked);
+    }
+
     /// <summary>Wirft eine Ausnahme, die TryOpen nicht abfängt, damit ein unerwartetes Öffnen den Test scheitern lässt.</summary>
     private static FakeMusic OpenNever(string path) => throw new Xunit.Sdk.XunitException($"{path} hätte nicht geöffnet werden dürfen");
 

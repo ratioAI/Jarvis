@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 namespace Jarvis.Core.Pet;
@@ -111,7 +112,8 @@ public static class PetClips
 
 /// <summary>
 /// Inhalt von pet.json: welche Bildfolgen im Ordner „pet“ liegen und wie groß sie sind.
-/// Der Ordner wird von Hand kopiert, deshalb prüft <see cref="TryLoad"/> jede genannte Datei, bevor etwas abgespielt wird.
+/// Der Ordner wird von Hand kopiert, deshalb prüft <see cref="TryLoad"/>, ob jede genannte Datei da ist, und
+/// <see cref="Preload"/>, ob sie ganz ist.
 /// </summary>
 public sealed class PetManifest
 {
@@ -133,6 +135,12 @@ public sealed class PetManifest
     private static readonly byte[] PngEnd = [0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82];
     /// <summary>Signatur, Blocklänge, „IHDR“, Breite und Höhe.</summary>
     private const int PngHeadLength = 24;
+    /// <summary>Mehr als eine Datei auf einmal bestellt, liest auch eine Festplatte doppelt so schnell; noch mehr bringt kaum etwas.</summary>
+    private const int ParallelReads = 4;
+    private const int ReadBufferSize = 1 << 20;
+
+    /// <summary>Der Ordner „pet“ selbst; von hier aus nennen Meldungen eine Datei.</summary>
+    private string _root = "";
 
     /// <summary>Ohne Dateiprüfung: für Tests und für Code, der die Dateien schon geprüft hat.</summary>
     public PetManifest(int fps, int width, int height, int feetY, int heightPx, IReadOnlyList<PetClip> clips, PetToy? toy = null)
@@ -216,8 +224,8 @@ public sealed class PetManifest
         Toy is not null && Find(frame.Clip)?.Ball?[frame.Number - 1] is { } ball ? new PetFrame(BallFolder, ball.Number) : null;
 
     /// <summary>
-    /// Liest pet.json und prüft jedes Bild für das Aussehen <paramref name="look"/>. Gibt null zurück, wenn etwas fehlt
-    /// oder nicht passt; <paramref name="problem"/> nennt dann den Grund für das Protokoll.
+    /// Liest pet.json für das Aussehen <paramref name="look"/>. Gibt null zurück, wenn etwas fehlt oder nicht passt;
+    /// <paramref name="problem"/> nennt dann den Grund für das Protokoll.
     /// </summary>
     /// <param name="look">Name des Unterordners. Kennt pet.json ihn nicht, gilt der erste genannte.</param>
     public static PetManifest? TryLoad(string folder, string look, out string problem)
@@ -239,7 +247,8 @@ public sealed class PetManifest
             if (manifest is null) return null;
             manifest.Look = looks.Contains(look) ? look : looks.FirstOrDefault() ?? "";
             manifest.Folder = Path.Combine(folder, manifest.Look);
-            problem = FirstDamagedFrame(folder, manifest) ?? "";
+            manifest._root = folder;
+            problem = manifest.FindMissingFile() ?? "";
             return problem.Length == 0 ? manifest : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -247,6 +256,24 @@ public sealed class PetManifest
             problem = "Ordner pet ist nicht lesbar: " + ex.Message;
             return null;
         }
+    }
+
+    /// <summary>
+    /// Liest alles zu diesen Bildern einmal ganz, damit Windows es danach aus dem Speicher liefert, und prüft es dabei. Nennt
+    /// die erste beschädigte Datei oder null. Gelesen wird in der Reihenfolge der Bilder, denn so liegen sie auch auf der Festplatte.
+    /// </summary>
+    public string? Preload(IEnumerable<PetFrame> frames, CancellationToken cancellation = default)
+    {
+        var files = frames.SelectMany(frame => FindBall(frame) is { } ball ? new[] { frame, ball } : [frame]).Distinct().SelectMany(FilesOf);
+        return Partitioner.Create(files, EnumerablePartitionerOptions.NoBuffering)
+            .AsParallel().AsOrdered().WithDegreeOfParallelism(ParallelReads).WithCancellation(cancellation)
+            .Select(file =>
+            {
+                // WithCancellation allein fragt nur alle paar Dutzend Dateien nach.
+                cancellation.ThrowIfCancellationRequested();
+                return DescribeDamage(file);
+            })
+            .FirstOrDefault(damage => damage is not null);
     }
 
     private static PetManifest? Parse(byte[] utf8Json, out IReadOnlyList<string> looks, out string problem)
@@ -473,29 +500,31 @@ public sealed class PetManifest
         && name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_');
 
     /// <summary>
-    /// Erste Datei, die fehlt oder nicht passt, als Halbsatz fürs Protokoll; null, wenn alle Bilder da sind. Prüft mehrere
-    /// zugleich: Nacheinander dauerten zweitausend Bilder nach dem Einschalten vier Sekunden.
+    /// Nennt die erste Datei, die fehlt; null, wenn alle da sind. Vergleicht nur mit dem Inhaltsverzeichnis der Ordner, denn
+    /// jede Datei zu öffnen dauert auf einer Festplatte nach dem Hochfahren eine halbe Minute.
     /// </summary>
-    private static string? FirstDamagedFrame(string folder, PetManifest manifest)
+    private string? FindMissingFile()
     {
-        var files = manifest.Clips.SelectMany(clip => FramesOf(clip.Name, clip.Frames)
-            .Select(frame => new ImageFile(FramePath(manifest.Folder, frame), manifest.Width, manifest.Height)));
-        if (manifest.LightMap is { } map)
+        var present = Directory.EnumerateFiles(Folder, "*.png", SearchOption.AllDirectories).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Clips.SelectMany(clip => FramesOf(clip.Name, clip.Frames)).Concat(FramesOf(BallFolder, Toy?.Frames ?? 0))
+            .SelectMany(FilesOf).Where(file => !present.Contains(file.Path))
+            .Select(file => DescribeMissing(file.Path)).FirstOrDefault();
+    }
+
+    private string DescribeMissing(string path) => Path.GetRelativePath(_root, path) + " fehlt";
+
+    /// <summary>Die Dateien, die zu einem Bild gehören: das Bild selbst und seine Karten.</summary>
+    private IEnumerable<ImageFile> FilesOf(PetFrame frame)
+    {
+        if (Toy is { } toy && frame.Clip == BallFolder)
         {
-            files = files.Concat(manifest.Clips.Where(clip => clip.IsLit).SelectMany(clip => FramesOf(clip.Name, clip.Frames))
-                .Select(frame => new ImageFile(LightPath(manifest.Folder, frame), map.Width, map.Height)));
+            yield return new ImageFile(FramePath(Folder, frame), toy.Size, toy.Size);
+            yield break;
         }
-        if (manifest.MotionMap is { } motion)
-        {
-            files = files.Concat(manifest.Clips.SelectMany(clip => FramesOf(clip.Name, clip.Frames).Where(frame => clip.Motion?[frame.Number - 1] > 0))
-                .Select(frame => new ImageFile(MotionPath(manifest.Folder, frame), motion.Width, motion.Height)));
-        }
-        if (manifest.Toy is { } toy)
-        {
-            files = files.Concat(FramesOf(BallFolder, toy.Frames)
-                .Select(frame => new ImageFile(FramePath(manifest.Folder, frame), toy.Size, toy.Size)));
-        }
-        return files.AsParallel().AsOrdered().Select(file => DescribeDamage(folder, file)).FirstOrDefault(damage => damage is not null);
+        yield return new ImageFile(FramePath(Folder, frame), Width, Height);
+        var clip = Find(frame.Clip);
+        if (LightMap is { } light && clip is { IsLit: true }) yield return new ImageFile(LightPath(Folder, frame), light.Width, light.Height);
+        if (MotionMap is { } motion && clip?.Motion?[frame.Number - 1] > 0) yield return new ImageFile(MotionPath(Folder, frame), motion.Width, motion.Height);
     }
 
     private readonly record struct ImageFile(string Path, int Width, int Height);
@@ -504,13 +533,13 @@ public sealed class PetManifest
         Enumerable.Range(1, count).Select(number => new PetFrame(name, number));
 
     /// <summary>Was an der Datei nicht stimmt; null, wenn sie ganz ist.</summary>
-    private static string? DescribeDamage(string folder, ImageFile file)
+    private string? DescribeDamage(ImageFile file)
     {
-        string shown = Path.GetRelativePath(folder, file.Path);
+        string shown = Path.GetRelativePath(_root, file.Path);
         try
         {
-            if (!File.Exists(file.Path)) return shown + " fehlt";
-            return IsWholePng(file.Path, file.Width, file.Height)
+            if (!File.Exists(file.Path)) return DescribeMissing(file.Path);
+            return IsWholePng(file)
                 ? null
                 : $"{shown} ist unvollständig oder kein PNG mit {file.Width}×{file.Height}";
         }
@@ -521,18 +550,20 @@ public sealed class PetManifest
     }
 
     /// <summary>
-    /// Prüft Anfang und Ende der Datei, ohne sie zu dekodieren: Ein abgebrochenes Kopieren hinterlässt
-    /// eine Datei ohne den Schlussblock, und das soll beim Start auffallen, nicht mitten im Abspielen.
+    /// Liest die ganze Datei und prüft Anfang und Ende, ohne sie zu dekodieren: Ein abgebrochenes Kopieren hinterlässt
+    /// eine Datei ohne den Schlussblock.
     /// </summary>
-    private static bool IsWholePng(string path, int width, int height)
+    private static bool IsWholePng(ImageFile file)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var stream = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        stream.CopyTo(Stream.Null, ReadBufferSize);
+        stream.Position = 0;
         if (stream.Length < PngHeadLength + PngEnd.Length) return false;
 
         Span<byte> head = stackalloc byte[PngHeadLength];
         stream.ReadExactly(head);
         if (!head[..8].SequenceEqual(PngSignature) || !head[12..16].SequenceEqual("IHDR"u8)) return false;
-        if (BinaryPrimitives.ReadInt32BigEndian(head[16..]) != width || BinaryPrimitives.ReadInt32BigEndian(head[20..]) != height)
+        if (BinaryPrimitives.ReadInt32BigEndian(head[16..]) != file.Width || BinaryPrimitives.ReadInt32BigEndian(head[20..]) != file.Height)
             return false;
 
         Span<byte> end = stackalloc byte[PngEnd.Length];

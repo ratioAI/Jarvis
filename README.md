@@ -101,9 +101,10 @@ Links stehen die Bereiche Ton, Bild, Controller, Netzwerk, VPN, Bibliothek und S
 
 ## Intro und Startmusik
 
-Nach dem Anmelden ist das Katzenzimmer dunkel, und das Haustier schläft eingerollt auf dem Teppich. Mit der Musik springt das Licht im Takt von einer Lichterkette zur nächsten, davor ist das Haustier nur ein dunkler Umriss. Auf dem großen Einsatz leuchtet alles: Das Haustier schreckt hoch, steht auf, schaut sich um und dann dem Zuschauer in die Augen, während sich die Lichter weiter im Takt abwechseln. Dann wird das Lied leise, das Weihnachtslicht bleibt gleichmäßig an, das Haustier legt sich wieder hin und die Spiele erscheinen. Ein Lied bringt Jarvis nicht mit; die Musik ist eine eigene Datei.
+Nach dem Anmelden ist das Katzenzimmer dunkel, und das Haustier schläft eingerollt auf dem Teppich. So bleibt es, bis Lied, Lichter und Haustier ganz geladen sind. Mit der Musik springt das Licht im Takt von einer Lichterkette zur nächsten, davor ist das Haustier nur ein dunkler Umriss. Auf dem großen Einsatz leuchtet alles: Das Haustier schreckt hoch, steht auf, schaut sich um und dann dem Zuschauer in die Augen, während sich die Lichter weiter im Takt abwechseln. Dann wird das Lied leise, das Weihnachtslicht bleibt gleichmäßig an, das Haustier legt sich wieder hin und die Spiele erscheinen. Ein Lied bringt Jarvis nicht mit; die Musik ist eine eigene Datei.
 
 - **Takt:** Jarvis sucht in den ersten 45 Sekunden der Datei alle Schläge, den großen Einsatz und das Tempo. Vor dem Einsatz schaltet jeder Schlag ein anderes Licht, danach folgen die Lichter dem Tempo, auch wenn die Band kurz aussetzt. Liegt der Einsatz weniger als 5 oder mehr als 15 Sekunden hinter dem ersten Schlag, nimmt Jarvis den Schlag, der 8 Sekunden danach am nächsten liegt. Stille am Anfang der Datei überspringt es.
+- **Laden:** Das dunkle Zimmer steht mindestens zwei Sekunden. Von einer SSD ist bis dahin alles da, von einer Festplatte dauert es nach dem Hochfahren etwa zehn Sekunden. Nach einer Minute beginnt der Start auch ohne das, was noch fehlt.
 - **Dauer:** Gut 21 Sekunden nach dem Einsatz wird das Lied leiser, gut 3 Sekunden später ist der Startbildschirm bedienbar. Je nach Lied dauert das 30 bis 40 Sekunden, ohne Musik 16. Jede Taste springt sofort zum Startbildschirm, nur Richtungen nicht.
 - **Musik danach:** Innerhalb von sieben Sekunden sinkt das Lied auf ein Fünftel der eingestellten Lautstärke und läuft so weiter, am Ende wieder von vorn. Nach dem Überspringen dauert das eine halbe Sekunde. Startet ein Spiel, Streaming, der Browser, der Desktop-Modus oder Ein/Aus, ist es nach anderthalb Sekunden still. Zurück auf der Konsole geht es nach einigen Sekunden an derselben Stelle weiter, aber erst, wenn auch im Hintergrund kein Spiel, kein Streaming und kein Tab mit Ton mehr läuft. Fehlt das Audiogerät, versucht Jarvis es nach 30 Sekunden erneut und dann in immer größeren Abständen.
 - **Einstellungen → Ton:**
@@ -112,7 +113,7 @@ Nach dem Anmelden ist das Katzenzimmer dunkel, und das Haustier schläft eingero
   - „Musiklautstärke“ gilt für das Intro und, sofort hörbar, für das leise Weiterspielen.
   - „Leise weiterspielen“ lässt das Lied in der Konsole weiterlaufen, auch wenn das Intro ausgeschaltet ist oder nach einem Neustart entfällt. Ausgeschaltet klingt es nach dem Intro aus.
 - Startet der Wächter die Konsole neu, kommt kein Intro.
-- Fehlt die Datei, ist sie beschädigt oder kopiergeschützt oder gibt es kein Audiogerät, läuft eine kürzere Fassung ohne Ton. Das gilt auch, wenn sie nach zwei Sekunden noch nicht geladen ist. Der Grund steht in `logs\konsole.log`.
+- Fehlt die Datei, ist sie beschädigt oder kopiergeschützt oder gibt es kein Audiogerät, läuft eine kürzere Fassung ohne Ton. Auf ein Audiogerät, das Windows noch nicht erkannt hat, wartet Jarvis bis zu zehn Sekunden. Der Grund steht in `logs\konsole.log`.
 
 ## Haustier
 
@@ -153,7 +154,7 @@ Jarvis kann auf dem Startbildschirm ein Haustier zeigen, das rechts neben dem Ti
 - **Schlaf:** Eine Minute vor „Bildschirm aus“ legt es sich schlafen: auf den Pfoten, mit untergeschlagenen Pfoten, eingerollt, auf der Seite oder auf dem Rücken, alles gleich oft. Ein Tastendruck schreckt es auf, ebenso das zurückkehrende Bild; danach steht es auf oder schläft weiter. Eine Meldung weckt es sanft, und nach einigen Minuten wacht es von selbst auf. Danach streckt es sich manchmal.
 - **Nur auf dem Startbildschirm:** Dort bleibt es immer zu sehen, auch hinter dem Home-Overlay. Auf anderen Seiten und hinter Spielen und Streaming ist es weg, und es wird nichts abgespielt.
 - **Schalter:** Einstellungen → System → „Haustier“. Die Zeile erscheint nur, wenn der Ordner `pet\` existiert.
-- **Fehler:** Fehlt der Ordner, fehlt ein Bild oder ist eines beschädigt, bleibt das Haustier weg. Der Grund steht in `logs\konsole.log`.
+- **Fehler:** Fehlt der Ordner oder ein Bild, bleibt das Haustier weg. Ist ein Bild beschädigt, verschwindet es, sobald dieses Bild geladen wird. Der Grund steht in `logs\konsole.log`.
 - **Ausprobieren ohne eigene Bilder:** `Jarvis.Preview.exe --platzhalter <Ordner>` schreibt eine einfache Figur mit allen Folgen in einen leeren Ordner. Dessen Inhalt nach `pet\` kopieren.
 
 ## Bibliotheksquellen
