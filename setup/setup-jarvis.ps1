@@ -21,11 +21,13 @@
 param(
     [ValidatePattern('^[A-Za-z0-9._-]{1,20}$')]
     [string]$UserName = 'Konsole',
-    [string]$PublishDir = $PSScriptRoot,
+    [string]$PublishDir,
     [switch]$SkipAutologon
 )
 
 $ErrorActionPreference = 'Stop'
+# Nicht als Vorgabe im param-Block: Mit powershell -File ist $PSScriptRoot dort in Windows PowerShell 5.1 noch leer.
+if (-not $PublishDir) { $PublishDir = $PSScriptRoot }
 
 $StepCount = 14
 $MinimumBuild = 19045
@@ -303,7 +305,12 @@ function Get-AutologonTool([string]$Folder) {
     # Der Fortschrittsbalken macht Downloads in Windows PowerShell 5.1 sehr langsam.
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -Uri $AutologonUrl -OutFile $file -UseBasicParsing
+    try {
+        Invoke-WebRequest -Uri $AutologonUrl -OutFile $file -UseBasicParsing
+    }
+    catch [Net.WebException] {
+        throw "Autologon lässt sich nicht laden: $($_.Exception.Message) Internetverbindung prüfen und das Skript erneut starten, oder mit -SkipAutologon ohne automatische Anmeldung einrichten."
+    }
     return $file
 }
 

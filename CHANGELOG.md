@@ -20,6 +20,10 @@ Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachan
 - Neues Programmsymbol.
 - Die obere Leiste zeigt CPU- und RAM-Last, Uhrzeit mit Sekundenring und Datum. Der Name „Jarvis“ steht dort nicht mehr.
 
+### Behoben
+
+- Das Setup-Skript findet die Programmdateien neben sich auch, wenn es mit `powershell -File` gestartet wird. Lässt sich Autologon nicht laden, sagt es, wie es weitergeht.
+
 ## [0.2.0] – 2026-12-16
 
 ### Neu
