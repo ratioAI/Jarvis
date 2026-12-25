@@ -34,8 +34,10 @@ public static class UpdateInstaller
 
     private const string NewSuffix = ".new";
     private const string OldSuffix = ".old";
-    /// <summary>Datei neben dem Programmordner: Die neue Version hat sich noch nicht bewährt, .old bleibt als Rückweg.</summary>
+    /// <summary>Datei neben dem Programmordner mit der neuen Version, solange die sich nicht bewährt hat; .old bleibt als Rückweg.</summary>
     private const string UnconfirmedSuffix = ".unconfirmed";
+    /// <summary>Datei neben dem Programmordner mit der Version, die zuletzt zurückgenommen wurde.</summary>
+    private const string RejectedSuffix = ".rejected";
     /// <summary>Datei neben dem Programmordner: Ein Rückbau blieb unvollständig, nichts darf mehr automatisch tauschen.</summary>
     private const string IncompleteSuffix = ".incomplete";
     private const string IncompleteHint = "setup-jarvis.ps1 erneut ausführen, es richtet alle Dateien neu ein";
@@ -59,6 +61,24 @@ public static class UpdateInstaller
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return $"Vermerk {UnconfirmedSuffix} nicht gelöscht: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Die Version, die der Wächter zuletzt zurückgenommen hat; sonst null. Automatisch darf sie nicht wiederkommen, sonst
+    /// stürzte die Konsole nach jeder Anmeldung von Neuem ab.
+    /// </summary>
+    public static ConsoleVersion? FindRejectedVersion(string installDirectory)
+    {
+        try
+        {
+            var path = Trim(installDirectory) + RejectedSuffix;
+            return File.Exists(path) && ConsoleVersion.TryParse(File.ReadAllText(path), out var version) ? version : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Unlesbar heißt nur: Der nächste Versuch endet notfalls wieder beim Zurückholen.
+            return null;
         }
     }
 
@@ -99,7 +119,7 @@ public static class UpdateInstaller
             return new InstallResult(InstallOutcome.Postponed, $"Update {version} verschoben, alte Version bleibt: {ex.Message}{RemoveLeftovers(fresh)}");
         }
         if (failure is null)
-            return new InstallResult(InstallOutcome.Installed, $"Update {version} eingespielt{MarkUnconfirmed(install)}{RemoveLeftovers(fresh, update)}");
+            return new InstallResult(InstallOutcome.Installed, $"Update {version} eingespielt{MarkUnconfirmed(install, version)}{RemoveLeftovers(fresh, update)}");
         if (failure.Stuck.Count > 0) return Incomplete(install, $"Update {version}", failure);
         return new InstallResult(InstallOutcome.Postponed, $"Update {version} verschoben, alte Version bleibt: {failure.Reason}{RemoveLeftovers(fresh)}");
     }
@@ -122,8 +142,23 @@ public static class UpdateInstaller
         }
         if (failure is { Stuck.Count: > 0 }) return Incomplete(install, "Zurückholen der alten Version", failure);
         if (failure is not null) return new InstallResult(InstallOutcome.Postponed, $"Alte Version nicht zurückgeholt: {failure.Reason}");
+        var note = MarkRejected(install);
         var leftover = Confirm(install) is { } problem ? $" ({problem})" : "";
-        return new InstallResult(InstallOutcome.RolledBack, $"Alte Version zurückgeholt, die neue lief nie lange genug{leftover}");
+        return new InstallResult(InstallOutcome.RolledBack, $"Alte Version zurückgeholt, die neue lief nie lange genug{note}{leftover}");
+    }
+
+    /// <summary>Hält fest, welche Version gescheitert ist; liefert den Zusatz fürs Protokoll, falls das nicht ging.</summary>
+    private static string MarkRejected(string install)
+    {
+        try
+        {
+            File.Copy(install + UnconfirmedSuffix, install + RejectedSuffix, overwrite: true);
+            return "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $" (gescheiterte Version nicht vermerkt: {ex.Message})";
+        }
     }
 
     internal static void MoveEntry(string from, string to)
@@ -227,11 +262,11 @@ public static class UpdateInstaller
     }
 
     /// <summary>Bis die neue Version eine Weile lief, bleibt .old als Rückweg; der Wächter bestätigt oder holt sie zurück.</summary>
-    private static string MarkUnconfirmed(string install)
+    private static string MarkUnconfirmed(string install, ConsoleVersion version)
     {
         try
         {
-            File.WriteAllText(install + UnconfirmedSuffix, "");
+            File.WriteAllText(install + UnconfirmedSuffix, version.ToString());
             return "";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

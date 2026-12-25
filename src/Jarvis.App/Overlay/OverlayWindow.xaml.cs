@@ -64,8 +64,8 @@ public partial class OverlayWindow : Window, IActionHandler
         _context = context;
         _owner = owner;
         _actions = actions;
-        Finder.Instant = context.ReduceMotion;
-        Finder.Attach(Stage);
+        FocusOutline.Instant = context.ReduceMotion;
+        FocusOutline.Attach(Stage);
 
         _consoleButton = OverlayParts.Pill(Icons.Home, "Zur Konsole", owner.ReturnToConsole);
         _quitButton = OverlayParts.Pill(Icons.Close, _quitLabel, OnQuitPressed, "DangerPillButton");

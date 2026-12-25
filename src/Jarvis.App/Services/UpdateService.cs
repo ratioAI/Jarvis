@@ -13,8 +13,8 @@ using Jarvis.Core.Updates;
 namespace Jarvis.App.Services;
 
 /// <summary>
-/// Updates über die GitHub-Releases der Konsole. Geladen wird nur auf Wunsch und nur mit gültiger Signatur;
-/// einspielen kann erst der Wächter beim nächsten Start, weil die laufende Konsole ihre Dateien sperrt.
+/// Updates über die GitHub-Releases der Konsole. Geladen wird nur mit gültiger Signatur; einspielen kann erst der
+/// Wächter, wenn die Konsole beendet ist, weil sie laufend ihre Dateien sperrt.
 /// Ohne Netz oder bei Ratenlimit bleibt der Zustand still „Unbekannt“; der Grund steht im Protokoll.
 /// </summary>
 public sealed class UpdateService : IUpdateService

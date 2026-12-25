@@ -4,7 +4,10 @@
 
     <Duration x:Key="FocusDuration">0:0:0.16</Duration>
 
-    <!-- Kachel: Fokus vergrößert auf 106 % und hebt sie mit Schatten an; die Klammern zeichnet der Sucher. -->
+    <!-- Kacheln sind in beiden Farbfassungen dunkel, ihr Stern bleibt deshalb immer hell. -->
+    <SolidColorBrush x:Key="TileBadgeBrush" Color="#E9B961" />
+
+    <!-- Kachel: Fokus vergrößert auf 104 % und hebt sie mit Schatten an; den Rahmen zeichnet FocusFrame. -->
     <Style TargetType="c:Tile">
         <Setter Property="Focusable" Value="True" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -19,12 +22,12 @@
             <Setter.Value>
                 <ControlTemplate TargetType="c:Tile">
                     <Grid>
-                        <Border x:Name="Shadow" CornerRadius="14" Background="Black" Opacity="0" Margin="6,12,6,-6">
+                        <Border x:Name="Shadow" CornerRadius="18" Background="Black" Opacity="0" Margin="6,12,6,-6">
                             <Border.Effect>
                                 <BlurEffect Radius="28" />
                             </Border.Effect>
                         </Border>
-                        <Grid c:RoundedClip.Radius="14" Background="{StaticResource SurfaceBrush}">
+                        <Grid c:RoundedClip.Radius="18" Background="{DynamicResource SurfaceBrush}">
                             <c:CoverArt x:Name="Painted" Title="{TemplateBinding Title}" Seed="{TemplateBinding Seed}" Glyph="{TemplateBinding SourceGlyph}" />
                             <Image x:Name="Picture" Source="{TemplateBinding Image}" Stretch="UniformToFill" Visibility="Collapsed"
                                    RenderOptions.BitmapScalingMode="HighQuality" />
@@ -32,13 +35,12 @@
                                 <TextBlock Text="{TemplateBinding Title}" Style="{StaticResource Text.H1}" FontSize="34" Foreground="White"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="16,0" />
                             </Border>
-                            <Grid x:Name="IconContent" Visibility="Collapsed" Background="{StaticResource SurfaceHighBrush}">
+                            <Grid x:Name="IconContent" Visibility="Collapsed" Background="{DynamicResource SurfaceHighBrush}">
                                 <TextBlock Text="{TemplateBinding Glyph}" Style="{StaticResource Text.Icon}" FontSize="46" Margin="0,0,0,34" />
                                 <TextBlock Text="{TemplateBinding Title}" Style="{StaticResource Text.Label}" HorizontalAlignment="Center"
                                            VerticalAlignment="Bottom" Margin="12,0,12,22" />
                             </Grid>
-                            <Border x:Name="Outline" CornerRadius="14" BorderThickness="1" BorderBrush="#14FFFFFF" />
-                            <TextBlock Text="{TemplateBinding Badge}" Style="{StaticResource Text.Icon}" FontSize="20" Foreground="{StaticResource AmberBrush}"
+                            <TextBlock Text="{TemplateBinding Badge}" Style="{StaticResource Text.Icon}" FontSize="20" Foreground="{StaticResource TileBadgeBrush}"
                                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0" />
                         </Grid>
                     </Grid>
@@ -59,13 +61,13 @@
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.06" Duration="{StaticResource FocusDuration}">
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.04" Duration="{StaticResource FocusDuration}">
                                             <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.06" Duration="{StaticResource FocusDuration}">
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.04" Duration="{StaticResource FocusDuration}">
                                             <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetName="Shadow" Storyboard.TargetProperty="Opacity" To="0.65" Duration="{StaticResource FocusDuration}" />
+                                        <DoubleAnimation Storyboard.TargetName="Shadow" Storyboard.TargetProperty="Opacity" To="0.5" Duration="{StaticResource FocusDuration}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
@@ -87,24 +89,17 @@
 
     <!-- Chip: kleine Pille in der oberen Leiste und für Filter. -->
     <Style x:Key="Chip" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
         <Setter Property="CornerRadius" Value="22" />
         <Setter Property="Height" Value="44" />
-        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="Padding" Value="18,0" />
     </Style>
 
-    <!-- Chip der oberen Leiste: cyanfarbener Rahmen wie die übrigen HUD-Linien, die Fläche bleibt für den Text dunkel. -->
-    <Style x:Key="Chip.Hud" TargetType="Border" BasedOn="{StaticResource Chip}">
-        <Setter Property="BorderBrush" Value="{StaticResource HudFrameBrush}" />
-    </Style>
-
-    <!-- Großer Knopf in Blättern und Dialogen: Fokus füllt ihn mit Akzentfarbe statt Klammern. -->
+    <!-- Großer Knopf in Blättern und Dialogen: Fokus füllt ihn mit Akzentfarbe statt Rahmen. -->
     <Style x:Key="PillButton" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-        <Setter Property="Background" Value="{StaticResource SurfaceHighBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceHighBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="24" />
         <Setter Property="FontWeight" Value="Medium" />
@@ -120,8 +115,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Body" Property="Background" Value="{StaticResource AccentBrush}" />
-                            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                            <Setter TargetName="Body" Property="Background" Value="{DynamicResource AccentBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -137,13 +132,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Body" Background="{StaticResource CoralSoftBrush}" CornerRadius="36" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Body" Background="{DynamicResource CoralSoftBrush}" CornerRadius="36" Padding="{TemplateBinding Padding}">
                         <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Body" Property="Background" Value="{StaticResource CoralBrush}" />
-                            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                            <Setter TargetName="Body" Property="Background" Value="{DynamicResource CoralBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -154,7 +149,7 @@
     <!-- Zeile in Listen und Einstellungen: ganze Zeile fokussierbar, Fokus = Akzentfläche. -->
     <Style x:Key="ListButton" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="24" />
@@ -170,7 +165,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Body" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                            <Setter TargetName="Body" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />

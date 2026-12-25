@@ -17,6 +17,7 @@ public sealed class ConsoleSettings : IJsonOnDeserialized
     public PowerSettings Power { get; set; } = new();
     public SystemSettings System { get; set; } = new();
     public IntroSettings Intro { get; set; } = new();
+    public PetSettings Pet { get; set; } = new();
 
     /// <summary>Ein von Hand auf null gesetzter Bereich bekommt seine Standardwerte, statt jeden Start abstürzen zu lassen.</summary>
     void IJsonOnDeserialized.OnDeserialized()
@@ -31,6 +32,7 @@ public sealed class ConsoleSettings : IJsonOnDeserialized
         Power ??= new();
         System ??= new();
         Intro ??= new();
+        Pet ??= new();
     }
 }
 
@@ -56,8 +58,16 @@ public sealed class SoundSettings
     public int LipSyncDelayMs { get; set; }
 }
 
+/// <summary>Farbfassung der Oberfläche: das Katzenzimmer am Abend oder am Tag.</summary>
+public enum ConsoleLook
+{
+    Dark,
+    Light,
+}
+
 public sealed class DisplaySettings
 {
+    public ConsoleLook Look { get; set; } = ConsoleLook.Dark;
     public int Width { get; set; } = 1920;
     public int Height { get; set; } = 1080;
     public int RefreshRate { get; set; } = 60;
@@ -72,6 +82,8 @@ public sealed class QuickTile
 public sealed class BrowserSettings
 {
     public string SearchEngine { get; set; } = "duckduckgo";
+    /// <summary>Anfragen an bekannte Werbe- und Popup-Netze gar nicht erst laden.</summary>
+    public bool BlockAds { get; set; } = true;
     public List<QuickTile> QuickTiles { get; set; } = DefaultQuickTiles();
 
     /// <summary>Die IP-Prüfseite steht vorn, weil sie die Abnahme (VPN-Adresse, WebRTC, DNS) in einem Schritt zeigt.</summary>
@@ -124,6 +136,7 @@ public sealed class PowerSettings
 
 public sealed class SystemSettings
 {
+    /// <summary>Sucht, lädt und installiert Updates von selbst; aus heißt: nur auf Knopfdruck.</summary>
     public bool CheckForUpdates { get; set; } = true;
     public string UpdateRepository { get; set; } = "ratioAI/Jarvis";
     public string UpdateTagPrefix { get; set; } = "v";
@@ -143,6 +156,12 @@ public sealed class IntroSettings
     /// <summary>Eigene Musikdatei für das Intro; null = Intro ohne Musik, weil die Konsole kein Lied mitliefert.</summary>
     public string? MusicPath { get; set; }
     public int MusicVolumePercent { get; set; } = 80;
-    /// <summary>Name hinter der Begrüßung; leer = nur die Tageszeit.</summary>
-    public string? GreetingName { get; set; }
+    /// <summary>Nach dem Start läuft das Lied auf dem Startbildschirm leise weiter, statt auszuklingen.</summary>
+    public bool PlaysOnQuietly { get; set; } = true;
+}
+
+public sealed class PetSettings
+{
+    /// <summary>Wirkt nur, wenn der Ordner „pet“ mit Bildfolgen existiert; die Konsole bringt selbst keine mit.</summary>
+    public bool IsEnabled { get; set; } = true;
 }

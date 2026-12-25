@@ -1,8 +1,9 @@
 using System;
-using System.Threading.Tasks;
+using System.Windows;
 using Jarvis.App.Overlay;
 using Jarvis.App.Pages;
 using Jarvis.App.Pages.Home;
+using Jarvis.App.Pet;
 using Jarvis.App.Services.Demo;
 using Jarvis.App.Shell;
 using Jarvis.App.Theme;
@@ -18,10 +19,8 @@ namespace Jarvis.App.Services;
 /// </summary>
 public static class Composition
 {
-    private static readonly TimeSpan UpdateCheckDelay = TimeSpan.FromSeconds(30);
-
     public static ConsoleContext Create(AppPaths paths, ConsoleSettings settings, JsonFileStore<ConsoleSettings> store,
-        FileLog log, IPadHub pads, bool demo, bool reduceMotion = false)
+        FileLog log, IPadHub pads, bool demo, bool reduceMotion = false, bool isRestart = false)
     {
         var secretsStore = new JsonFileStore<ConsoleSecrets>(paths.SecretsFile);
         var context = new ConsoleContext
@@ -42,6 +41,7 @@ public static class Composition
             Volume = new DemoVolume(),
             Updates = new DemoUpdates(),
             IsDemo = demo,
+            IsRestart = isRestart,
             ReduceMotion = reduceMotion,
         };
         var settingsServices = demo ? DemoSettingsServices.Create() : CreateSettingsServices(log);
@@ -61,9 +61,9 @@ public static class Composition
     {
         context.Input = new InputRouter(context, window);
         LibraryModule.Attach(context, window);
-        FadeStartMusicForGames(context);
+        AttachHomeMusic(context, window);
         AttachSystem(context, window);
-        AttachUpdates(context);
+        AttachUpdates(context, window);
         context.HomeRows.Add(new LibraryRowSource(context));
         context.HomeRows.Add(new WebRowSource(context));
         context.HomeRows.Add(new SystemRowSource(context));
@@ -73,14 +73,31 @@ public static class Composition
         // Auch in der Demo: die Seite legt dort kein WebView an und bewegt keinen Zeiger.
         context.Browser = new BrowserService(context);
         window.Navigate(new HomePage(context));
+        AttachPet(context, window);
     }
 
-    /// <summary>Ein Spiel bringt eigenen Ton mit; die Startmusik weicht, sobald es läuft, nicht schon beim Druck auf A.</summary>
-    private static void FadeStartMusicForGames(ConsoleContext context) =>
+    /// <summary>Das Haustier auf dem Startbildschirm; ohne den Ordner „pet“ bleibt es bei einer Zeile im Protokoll.</summary>
+    private static void AttachPet(ConsoleContext context, MainWindow window)
+    {
+        var player = new PetPlayer(context, window);
+        context.ReloadPet = player.ReloadAsync;
+        context.PetLoading = player.ReloadAsync();
+        context.LoadPetOpening = player.LoadOpeningAsync;
+    }
+
+    /// <summary>
+    /// Ein Spiel bringt eigenen Ton mit; die Startmusik weicht, sobald es läuft, nicht schon beim Druck auf A. In der Demo
+    /// startet keins wirklich.
+    /// </summary>
+    private static void AttachHomeMusic(ConsoleContext context, MainWindow window)
+    {
+        context.HomeMusic = new HomeMusic(context, window);
+        context.FadeOutStartMusic = context.HomeMusic.MakeRoom;
         context.Launcher.RunningGameChanged += () =>
         {
-            if (context.Launcher.RunningGame is not null) context.FadeOutStartMusic();
+            if (!context.IsDemo && context.Launcher.RunningGame is not null) context.FadeOutStartMusic();
         };
+    }
 
     /// <summary>Streaming-Reihe; die Demo startet kein Edge und fragt keinen Proxy an.</summary>
     private static void AttachStreaming(ConsoleContext context, MainWindow window)
@@ -159,8 +176,13 @@ public static class Composition
     {
         if (!context.IsDemo) context.Volume = new SystemVolume(context.Log);
         var blanker = new ScreenBlanker(context, window);
+        context.IsScreenBlank = () => blanker.IsBlank;
         var actions = new SystemActions(context, blanker);
         var overlay = new HomeOverlay(context, window, actions);
+        // Die Demo hat nicht immer den Fokus (Vorschau, Fenster daneben) und gilt trotzdem als vorn.
+        context.IsConsoleInFront = () => context.IsDemo
+            ? window.WindowState != WindowState.Minimized
+            : overlay.IsOverConsole || Foreground.IsForeground(window);
         Action startDesktop = context.IsDemo
             ? () => context.Navigator.ShowToast("Desktop-Modus (Demo)", Icons.Desktop)
             : new DesktopMode(context, window).Start;
@@ -182,20 +204,11 @@ public static class Composition
         idle.Start();
     }
 
-    /// <summary>Echte Update-Prüfung ohne Demo; beim Start nur, wenn sie eingeschaltet ist, und gemeldet wird nur eine neue Version.</summary>
-    private static void AttachUpdates(ConsoleContext context)
+    /// <summary>Updates über GitHub; die Demo fragt nichts an und startet nichts neu.</summary>
+    private static void AttachUpdates(ConsoleContext context, MainWindow window)
     {
         if (context.IsDemo) return;
         context.Updates = new UpdateService(context.Paths, context.Settings.System, context.Log);
-        if (context.Settings.System.CheckForUpdates) _ = AnnounceUpdateAsync(context);
-    }
-
-    private static async Task AnnounceUpdateAsync(ConsoleContext context)
-    {
-        // Direkt nach der Anmeldung ist das Netz oft noch nicht da, und der Startbildschirm soll zuerst kommen.
-        await Task.Delay(UpdateCheckDelay);
-        await context.Updates.CheckAsync();
-        if (context.Updates.State != UpdateState.Available) return;
-        context.Navigator.ShowToast($"Update {context.Updates.AvailableVersion} verfügbar", Icons.Download);
+        new AutoUpdater(context, window).Start();
     }
 }

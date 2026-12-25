@@ -11,6 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Browser\AdDomains.txt" LogicalName="Jarvis.Core.Browser.AdDomains.txt" />
     <EmbeddedResource Include="Phone\PhonePage.html" LogicalName="Jarvis.Core.Phone.PhonePage.html" />
   </ItemGroup>
 

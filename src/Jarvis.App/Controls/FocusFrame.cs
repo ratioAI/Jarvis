@@ -2,56 +2,48 @@ using System;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 
 namespace Jarvis.App.Controls;
 
 /// <summary>
-/// Der Fokus „Sucher“: vier Eckklammern, die dem fokussierten Element folgen. Sie gleiten weich hinterher,
-/// statt zu springen, und folgen auch Kacheln, die gerade in eine Reihe hineinrollen.
+/// Rahmen um die gewählte Kachel. Er gleitet weich hinterher, statt zu springen, und folgt auch Kacheln, die gerade in
+/// eine Reihe hineinrollen.
 /// </summary>
-public sealed class Viewfinder : FrameworkElement
+public sealed class FocusFrame : FrameworkElement
 {
-    public const double Outset = 10;
-    public const double BracketLength = 26;
+    /// <summary>Von der Kachelkante bis zur Mitte des Strichs; dazwischen bleiben sechs Pixel frei.</summary>
+    public const double Outset = 8;
     public const double Thickness = 4;
-    /// <summary>Zeitkonstante der Nachführung; nach etwa drei davon sitzt der Sucher.</summary>
+    /// <summary>Rundung der Kachel plus Abstand, damit der Zwischenraum auch in den Ecken gleich breit bleibt.</summary>
+    private const double CornerRadius = 26;
+    /// <summary>Zeitkonstante der Nachführung; nach etwa drei davon sitzt der Rahmen.</summary>
     public const double FollowSeconds = 0.045;
-    /// <summary>Kleines Leuchten in Cyan; es liegt nur auf den vier Ecken, weil der Sucher sonst nichts zeichnet.</summary>
-    private const double GlowRadius = 12;
-    private const double GlowOpacity = 0.7;
 
-    /// <summary>Elemente mit diesem Wert bekommen den Sucher; Listen und Tasten zeigen den Fokus selbst.</summary>
+    /// <summary>Elemente mit diesem Wert bekommen den Rahmen; Listen und Tasten zeigen den Fokus selbst.</summary>
     public static readonly DependencyProperty IsTargetProperty = DependencyProperty.RegisterAttached(
-        "IsTarget", typeof(bool), typeof(Viewfinder), new FrameworkPropertyMetadata(false));
+        "IsTarget", typeof(bool), typeof(FocusFrame), new FrameworkPropertyMetadata(false));
+
+    /// <summary>Als Eigenschaft statt fester Farbe, damit der Rahmen beim Umschalten der Farbfassung mitwechselt.</summary>
+    private static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(
+        "Stroke", typeof(Brush), typeof(FocusFrame), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static bool GetIsTarget(DependencyObject element) => (bool)element.GetValue(IsTargetProperty);
     public static void SetIsTarget(DependencyObject element, bool value) => element.SetValue(IsTargetProperty, value);
 
-    private readonly Pen _pen;
     private FrameworkElement? _stage;
     private FrameworkElement? _target;
     private Rect _frame = Rect.Empty;
     private TimeSpan _lastFrameTime;
     private double _opacityTarget;
 
-    public Viewfinder()
+    public FocusFrame()
     {
         IsHitTestVisible = false;
-        var brush = (Brush)Application.Current.FindResource("AccentBrush");
-        _pen = new Pen(brush, Thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
-        _pen.Freeze();
-        Effect = new DropShadowEffect
-        {
-            Color = (Color)Application.Current.FindResource("AccentColor"),
-            BlurRadius = GlowRadius,
-            ShadowDepth = 0,
-            Opacity = GlowOpacity,
-        };
+        SetResourceReference(StrokeProperty, "AccentBrush");
         Opacity = 0;
     }
 
-    /// <summary>Ohne Nachführen: der Sucher sitzt sofort (Vorschaubilder, „Bewegung reduzieren“).</summary>
+    /// <summary>Ohne Nachführen: der Rahmen sitzt sofort (Vorschaubilder, „Bewegung reduzieren“).</summary>
     public bool Instant { get; set; }
 
     /// <summary>Beobachtet den Tastaturfokus innerhalb der Bühne.</summary>
@@ -59,7 +51,9 @@ public sealed class Viewfinder : FrameworkElement
     {
         _stage = stage;
         stage.AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) => Follow(e.NewFocus)), handledEventsToo: true);
-        CompositionTarget.Rendering += OnRendering;
+        // Nur solange es zu sehen ist: Das Home-Overlay bleibt nach dem Schließen verborgen erhalten.
+        IsVisibleChanged += (_, _) => Watch(IsVisible);
+        Watch(IsVisible);
     }
 
     public void Follow(IInputElement? element)
@@ -72,6 +66,12 @@ public sealed class Viewfinder : FrameworkElement
             Opacity = _opacityTarget;
             InvalidateVisual();
         }
+    }
+
+    private void Watch(bool isVisible)
+    {
+        CompositionTarget.Rendering -= OnRendering;
+        if (isVisible) CompositionTarget.Rendering += OnRendering;
     }
 
     private void OnRendering(object? sender, EventArgs e)
@@ -108,29 +108,6 @@ public sealed class Viewfinder : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         if (_frame.IsEmpty) return;
-        double l = Math.Min(BracketLength, Math.Min(_frame.Width, _frame.Height) / 3);
-        dc.DrawGeometry(null, _pen, CreateCorners(_frame, l));
-    }
-
-    /// <summary>Die vier Eckwinkel eines Rahmens in einer Geometrie; die feinen Ecken der Kacheln haben dieselbe Form.</summary>
-    public static Geometry CreateCorners(Rect frame, double length)
-    {
-        var geometry = new StreamGeometry();
-        using (var figures = geometry.Open())
-        {
-            AddCorner(figures, frame.TopLeft, length, 1, 1);
-            AddCorner(figures, frame.TopRight, length, -1, 1);
-            AddCorner(figures, frame.BottomLeft, length, 1, -1);
-            AddCorner(figures, frame.BottomRight, length, -1, -1);
-        }
-        geometry.Freeze();
-        return geometry;
-    }
-
-    private static void AddCorner(StreamGeometryContext figures, Point corner, double length, int directionX, int directionY)
-    {
-        figures.BeginFigure(new Point(corner.X, corner.Y + directionY * length), isFilled: false, isClosed: false);
-        figures.LineTo(corner, isStroked: true, isSmoothJoin: true);
-        figures.LineTo(new Point(corner.X + directionX * length, corner.Y), isStroked: true, isSmoothJoin: true);
+        dc.DrawRoundedRectangle(null, new Pen((Brush)GetValue(StrokeProperty), Thickness), _frame, CornerRadius, CornerRadius);
     }
 }

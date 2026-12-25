@@ -60,9 +60,6 @@ public sealed class DemoLibrary : ILibrary
 
     public IReadOnlyList<GameEntry> Games { get; }
 
-    /// <summary>Die Demo kennt ihre Spiele von Anfang an.</summary>
-    public bool HasScanned => true;
-
     public event Action? Changed;
 
     public GameUserData DataFor(string gameId) => _data.TryGetValue(gameId, out var data) ? data : new GameUserData();
@@ -160,6 +157,8 @@ public sealed class DemoLauncher : IGameLauncher
 public sealed class DemoBrowser : IBrowserService
 {
     public string? LastUrl { get; private set; }
+    public bool IsOpen => false;
+    public bool IsPlayingSound => false;
 
     public void Open(string? url = null, BrowserMode mode = BrowserMode.Normal) => LastUrl = url;
 }

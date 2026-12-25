@@ -1,19 +1,18 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using Jarvis.App.Controls;
 using Jarvis.App.Services;
 using Jarvis.App.Shell;
+using Jarvis.Core.Intro;
 
 namespace Jarvis.App.Pages.Home;
 
 /// <summary>
-/// Eine Reihe des Startbildschirms: HUD-Überschrift mit Linie, darunter die Kacheln nebeneinander. Die Reihe
+/// Eine Reihe des Startbildschirms: Überschrift, darunter die Kacheln nebeneinander. Die Reihe
 /// rollt erst, wenn der Fokus über die vierte sichtbare Kachel hinausgeht, damit links immer etwas Kontext stehen bleibt.
 /// </summary>
 internal sealed class RowView : StackPanel
@@ -21,18 +20,17 @@ internal sealed class RowView : StackPanel
     public const double TileGap = 24;
     public const int FreeSlots = 3;
     public const double VisibleWidth = MainWindow.StageWidth - 2 * HomePage.SideMargin;
-    private const double HeaderGap = 18;
-    private const double RuleGap = 24;
-    private const double RuleThickness = 1;
+    private const double HeaderFontSize = 26;
+    private const double HeaderHeight = 35;
+    private const double HeaderGap = 31;
     private const double InactiveTilesOpacity = 0.55;
     /// <summary>Heller als die Kacheln, weil der Titel auch in inaktiven Reihen aus 3 m lesbar bleiben soll.</summary>
     private const double InactiveHeaderOpacity = 0.7;
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private static readonly Duration ScrollDuration = TimeSpan.FromMilliseconds(220);
 
     private readonly StackPanel _tilesPanel = new() { Orientation = Orientation.Horizontal };
     private readonly TranslateTransform _shift = new();
-    private readonly Grid _header;
+    private readonly TextBlock _header;
 
     public RowView(HomeRowModel model, Action<RowView, Tile, HomeTileModel> onFocused)
     {
@@ -45,11 +43,11 @@ internal sealed class RowView : StackPanel
         foreach (var tileModel in model.Tiles)
         {
             var tile = CreateTile(tileModel);
-            tile.Margin = new Thickness(0, 0, TileGap, 0);
             tile.Click += (_, _) => tileModel.Activate();
             tile.GotKeyboardFocus += (_, _) => onFocused(this, tile, tileModel);
             Tiles.Add((tile, tileModel));
-            _tilesPanel.Children.Add(tile);
+            // Eigener Platz je Kachel: Sie vergrößert sich beim Fokus selbst, ihr Aufstieg beim Start braucht eine zweite Verschiebung.
+            _tilesPanel.Children.Add(new Border { Child = tile, Margin = new Thickness(0, 0, TileGap, 0), RenderTransform = new TranslateTransform() });
         }
     }
 
@@ -62,6 +60,19 @@ internal sealed class RowView : StackPanel
     {
         ChangeOpacity(_header, active ? 1 : InactiveHeaderOpacity, instant);
         ChangeOpacity(_tilesPanel, active ? 1 : InactiveTilesOpacity, instant);
+    }
+
+    /// <summary>Beim Start steigt eine Kachel nach der anderen auf, Reihe für Reihe.</summary>
+    public void ShowEntrance(double sinceTakeoff, int row)
+    {
+        Opacity = HomeEntrance.ComputeRowReveal(sinceTakeoff, row);
+        for (int i = 0; i < _tilesPanel.Children.Count; i++)
+        {
+            double reveal = HomeEntrance.ComputeTileReveal(sinceTakeoff, row, i);
+            var slot = _tilesPanel.Children[i];
+            slot.Opacity = reveal;
+            ((TranslateTransform)slot.RenderTransform).Y = (1 - reveal) * HomeEntrance.TileRise;
+        }
     }
 
     /// <summary>Rollt so, dass die Kachel sichtbar ist; am Ende der Reihe nicht weiter als nötig.</summary>
@@ -93,34 +104,21 @@ internal sealed class RowView : StackPanel
         element.BeginAnimation(OpacityProperty, new DoubleAnimation(opacity, ScrollDuration));
     }
 
-    /// <summary>Der Titel in Textfarbe statt Cyan, weil er gelesen und nicht nur erkannt werden soll; die Linie trägt das HUD.</summary>
-    private static Grid CreateHeader(string title)
+    private static TextBlock CreateHeader(string title)
     {
-        var header = new Grid { Width = VisibleWidth, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, HeaderGap) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        var label = new TextBlock { Text = title.ToUpper(German), VerticalAlignment = VerticalAlignment.Center };
-        label.SetResourceReference(StyleProperty, "Text.HudLabel");
-        label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        header.Children.Add(label);
-
-        var rule = new Rectangle { Height = RuleThickness, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(RuleGap, 0, 0, 0) };
-        rule.SetResourceReference(Shape.FillProperty, "HudFrameBrush");
-        Grid.SetColumn(rule, 1);
-        header.Children.Add(rule);
+        var header = new TextBlock { Text = title, Height = HeaderHeight, Margin = new Thickness(0, 0, 0, HeaderGap) };
+        header.SetResourceReference(StyleProperty, "Text.Row");
+        header.FontSize = HeaderFontSize;
         return header;
     }
 
     private static Tile CreateTile(HomeTileModel model) => new()
     {
         Title = model.Title,
-        Seed = model.Key,
         Shape = model.Shape,
         Glyph = model.Glyph ?? "",
         BrandBrush = model.BrandBrush,
         ImagePath = model.ImagePath,
         Badge = model.Badge ?? "",
-        HasCorners = true,
     };
 }

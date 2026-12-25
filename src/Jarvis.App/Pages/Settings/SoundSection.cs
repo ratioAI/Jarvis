@@ -20,12 +20,12 @@ public sealed class SoundSection : SettingsSection
     public const int LipSyncStepMs = 10;
     private const int MusicVolumeMaxPercent = 100;
     private const int MusicVolumeStepPercent = 10;
-    /// <summary>Länger passt die Begrüßung nicht mehr in eine Zeile unter dem Schriftzug des Intros.</summary>
-    private const int MaxGreetingNameLength = 40;
     private const string LipSyncInfo =
         "Verzögert den Ton, bis er zum Bild des Beamers passt. Das übernimmt Equalizer APO; den Wert trägt setup-jarvis.ps1 dort ein.";
     private const string StartMusicInfo =
         "Eigene Musikdatei für das Intro; die Konsole bringt kein Lied mit. Ohne Datei läuft das Intro still.";
+    private const string PlayOnInfo =
+        "Die Startmusik läuft in der Konsole leise weiter, auch ohne Intro. Bei Spielen, Streaming und im Browser macht sie Pause.";
 
     /// <summary>Formate, die Media Foundation ohne Zusatzcodec abspielt; kopiergeschützte Dateien (.m4p) spielt es nicht.</summary>
     private static readonly IReadOnlyList<string> MusicExtensions = [".mp3", ".m4a", ".wav", ".wma", ".aac", ".flac"];
@@ -52,7 +52,8 @@ public sealed class SoundSection : SettingsSection
         yield return SettingRow.Toggle("intro", "Intro beim Start", () => Context.Settings.Intro.IsEnabled, SetIntroEnabled);
         yield return StartMusicRow();
         yield return MusicVolumeRow();
-        if (Context.PromptText is { } prompt) yield return GreetingNameRow(prompt);
+        yield return SettingRow.Toggle("musicplayson", "Leise weiterspielen", () => Context.Settings.Intro.PlaysOnQuietly, SetPlaysOnQuietly)
+            .WithInfo(PlayOnInfo);
     }
 
     /// <summary>Der Hinweis zu Equalizer APO kommt einmal pro Besuch, nicht bei jedem Druck aufs Steuerkreuz.</summary>
@@ -97,20 +98,13 @@ public sealed class SoundSection : SettingsSection
         return SettingRow.Choice("musicvolume", "Musiklautstärke", choice);
     }
 
-    private SettingRow GreetingNameRow(Action<TextPromptRequest> prompt)
-    {
-        string? name = Context.Settings.Intro.GreetingName;
-        var request = new TextPromptRequest("Name für die Begrüßung", name ?? "", IsPassword: false, SetGreetingName);
-        string value = string.IsNullOrWhiteSpace(name) ? "–" : name;
-        return SettingRow.Action("greetingname", "Name für die Begrüßung", value, "Ändern", () => prompt(request));
-    }
-
     private void SetOutput(AudioDevice device)
     {
         if (_audio.SetDefaultOutput(device.Id))
         {
             Context.Settings.Sound.OutputDeviceId = device.Id;
             Context.SaveSettings();
+            Context.HomeMusic.ChangeOutput();
         }
         else
         {
@@ -173,28 +167,21 @@ public sealed class SoundSection : SettingsSection
     {
         Context.Settings.Intro.MusicPath = path;
         Context.SaveSettings();
+        Context.HomeMusic.ChangeTrack();
         RaiseRowsChanged();
     }
 
-    /// <summary>Gilt ab dem nächsten Start, weil die Lautstärke beim Öffnen der Musik festgelegt wird.</summary>
+    /// <summary>Läuft das Lied gerade leise weiter, ist der neue Wert gleich zu hören.</summary>
     private void SetMusicVolume(int percent)
     {
         Context.Settings.Intro.MusicVolumePercent = percent;
         Context.SaveSettings();
+        Context.HomeMusic.SetVolume(percent);
     }
 
-    /// <summary>Leer heißt Begrüßung nur nach Tageszeit; Abbrechen lässt den Namen, wie er war.</summary>
-    private void SetGreetingName(string? text)
+    private void SetPlaysOnQuietly(bool isOn)
     {
-        if (text is null) return;
-        var name = text.Trim();
-        if (name.Length > MaxGreetingNameLength)
-        {
-            ShowError("Name zu lang", Icons.Warning);
-            return;
-        }
-        Context.Settings.Intro.GreetingName = name.Length == 0 ? null : name;
+        Context.Settings.Intro.PlaysOnQuietly = isOn;
         Context.SaveSettings();
-        RaiseRowsChanged();
     }
 }

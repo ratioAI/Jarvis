@@ -96,13 +96,32 @@ public sealed class JsonFileStoreTests : IDisposable
     }
 
     [Fact]
+    public void PetSettings_DefaultsToOn_AndSurvivesNull()
+    {
+        Assert.True(new ConsoleSettings().Pet.IsEnabled);
+
+        Directory.CreateDirectory(_dir);
+        (string Json, bool Expected)[] cases =
+        [
+            ("{ }", true),
+            ("{ \"pet\": null }", true),
+            ("{ \"pet\": { \"isEnabled\": false } }", false),
+        ];
+        foreach (var (json, expected) in cases)
+        {
+            var path = Path.Combine(_dir, "haustier.json");
+            File.WriteAllText(path, json);
+            Assert.Equal(expected, new JsonFileStore<ConsoleSettings>(path).Load().Pet.IsEnabled);
+        }
+    }
+
+    [Fact]
     public void IntroSettings_Defaults()
     {
         var fresh = new ConsoleSettings();
         Assert.True(fresh.Intro.IsEnabled);
         Assert.Equal(80, fresh.Intro.MusicVolumePercent);
         Assert.Null(fresh.Intro.MusicPath);
-        Assert.Null(fresh.Intro.GreetingName);
 
         // Ältere Dateien kennen den Bereich nicht, und von Hand gelöscht steht er auf null; beides darf nicht abstürzen.
         Directory.CreateDirectory(_dir);
@@ -116,8 +135,29 @@ public sealed class JsonFileStoreTests : IDisposable
             var loaded = new JsonFileStore<ConsoleSettings>(path).Load();
             Assert.True(loaded.Intro.IsEnabled);
             Assert.Equal(80, loaded.Intro.MusicVolumePercent);
+            Assert.True(loaded.Intro.PlaysOnQuietly);
             Assert.Null(loaded.Intro.MusicPath);
         }
+    }
+
+    [Fact]
+    public void Look_IsDarkUntilChosenOtherwise()
+    {
+        Assert.Equal(ConsoleLook.Dark, new ConsoleSettings().Display.Look);
+
+        // Eine Datei von vor dem Umschalter behält ihre Bildschirmwerte und bekommt die dunkle Fassung.
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, "ohne-look.json");
+        File.WriteAllText(path, "{ \"display\": { \"refreshRate\": 120 } }");
+        var store = new JsonFileStore<ConsoleSettings>(path);
+        var loaded = store.Load();
+        Assert.Equal(ConsoleLook.Dark, loaded.Display.Look);
+        Assert.Equal(120, loaded.Display.RefreshRate);
+
+        loaded.Display.Look = ConsoleLook.Light;
+        store.Save(loaded);
+        Assert.Equal(ConsoleLook.Light, store.Load().Display.Look);
+        Assert.Contains("\"light\"", File.ReadAllText(path));
     }
 
     [Fact]

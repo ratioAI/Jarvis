@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Jarvis.App.Services;
@@ -28,7 +30,6 @@ internal sealed class WebViewDeck
     /// <summary>Aus drei Metern ist Text in normaler Größe zu klein; TV-Oberflächen sind schon dafür gebaut.</summary>
     public const double NormalZoom = 1.25;
     private static readonly TimeSpan BrowserExitTimeout = TimeSpan.FromSeconds(10);
-    private static readonly System.Drawing.Color PageBackground = System.Drawing.Color.FromArgb(0x09, 0x0B, 0x10);
 
     private readonly ConsoleContext _context;
     private readonly Grid _host = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
@@ -78,7 +79,12 @@ internal sealed class WebViewDeck
         _host.Width = bounds.Width;
         _host.Height = bounds.Height;
         _host.Visibility = Visibility.Visible;
-        foreach (var view in _views.Values) view.Control.Visibility = view.TabId == tab.Id ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var view in _views.Values)
+        {
+            view.Control.Visibility = view.TabId == tab.Id ? Visibility.Visible : Visibility.Collapsed;
+            // Tabs überstehen einen Wechsel des Aussehens; ohne das blitzte beim Laden die alte Farbe auf.
+            view.Control.DefaultBackgroundColor = ReadWallColor();
+        }
         if (!_views.ContainsKey(tab.Id) && tab.Url is not null) _ = CreateViewAsync(tab);
     }
 
@@ -123,6 +129,20 @@ internal sealed class WebViewDeck
     /// <summary>Gibt dem WebView den Windows-Fokus zurück, z. B. nach dem Adressfeld.</summary>
     /// <returns>false, solange der Tab kein WebView hat.</returns>
     public bool Focus(int tabId) => _views.TryGetValue(tabId, out var view) && view.Control.Focus();
+
+    /// <summary>Tabs spielen auch weiter, wenn der Browser nicht zu sehen ist.</summary>
+    public bool IsPlayingSound()
+    {
+        try
+        {
+            return _views.Keys.Any(tabId => CoreOf(tabId) is { IsDocumentPlayingAudio: true });
+        }
+        // Stürzt der Browserprozess ab, ist das WebView schon ungültig, bevor ProcessFailed es meldet.
+        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     private CoreWebView2? CoreOf(int tabId) => _views.TryGetValue(tabId, out var view) && view.Input is not null ? view.Control.CoreWebView2 : null;
 
@@ -174,17 +194,34 @@ internal sealed class WebViewDeck
             _environment = await CoreWebView2Environment.CreateAsync(null, folder, options);
             _context.Log.Write($"Browser: Umgebung für {country} über Proxy {port}");
         }
-        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or IOException or UnauthorizedAccessException)
+        catch (WebView2RuntimeNotFoundException ex)
         {
-            _context.Log.Write($"Browser: Umgebung startet nicht: {ex.Message}");
-            _context.Navigator.ShowToast("Browser startet nicht", Icons.Warning, ToastKind.Error);
+            // Windows 11 bringt WebView2 mit, unter Windows 10 kann es fehlen.
+            ReportEnvironmentFailure("Browser braucht WebView2 von Microsoft", ex);
         }
+        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException)
+        {
+            ReportEnvironmentFailure("Browser startet nicht", ex);
+        }
+    }
+
+    private void ReportEnvironmentFailure(string message, Exception ex)
+    {
+        _context.Log.Write($"Browser: Umgebung startet nicht: {ex.Message}");
+        _context.Navigator.ShowToast(message, Icons.Warning, ToastKind.Error);
+    }
+
+    /// <summary>Bis eine Seite zeichnet, steht dort die Wandfarbe; sonst blitzte beim Laden ein fremder Grund auf.</summary>
+    private static System.Drawing.Color ReadWallColor()
+    {
+        var wall = (Color)Application.Current.FindResource("WallColor");
+        return System.Drawing.Color.FromArgb(wall.R, wall.G, wall.B);
     }
 
     private async Task CreateViewAsync(BrowserTab tab)
     {
         if (_environment is not { } environment || tab.Url is not { } url) return;
-        var control = new WebView2 { DefaultBackgroundColor = PageBackground, ZoomFactor = tab.IsTv ? 1 : NormalZoom };
+        var control = new WebView2 { DefaultBackgroundColor = ReadWallColor(), ZoomFactor = tab.IsTv ? 1 : NormalZoom };
         var view = new TabView(tab.Id, control) { PendingUrl = url };
         _views[tab.Id] = view;
         _host.Children.Add(control);
@@ -215,6 +252,7 @@ internal sealed class WebViewDeck
         int tabId = tab.Id;
         core.Settings.AreDevToolsEnabled = false;
         if (tab.IsTv) core.Settings.UserAgent = TvUserAgent;
+        AdBlocker.Attach(core, () => _context.Settings.Browser.BlockAds);
         core.SourceChanged += (_, _) => PageChanged?.Invoke(tabId, core.Source, core.DocumentTitle);
         core.DocumentTitleChanged += (_, _) => PageChanged?.Invoke(tabId, core.Source, core.DocumentTitle);
         core.HistoryChanged += (_, _) => HistoryChanged?.Invoke(tabId);
@@ -225,6 +263,7 @@ internal sealed class WebViewDeck
         {
             // Ohne Handled öffnet WebView2 ein eigenes Fenster. Einen Popup-Blocker hat es nicht, deshalb zählen nur Klicks.
             e.Handled = true;
+            if (_context.Settings.Browser.BlockAds && AdBlockList.Contains(e.Uri)) return;
             if (e.IsUserInitiated && AddressParser.IsWebAddress(e.Uri)) NewTabRequested?.Invoke(tabId, e.Uri);
         };
         // Fremde Programme (mailto:, steam:// …) würden vor der Konsole aufgehen und ließen sich nicht bedienen.

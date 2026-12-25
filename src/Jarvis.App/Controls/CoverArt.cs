@@ -6,22 +6,34 @@ using System.Windows.Media;
 namespace Jarvis.App.Controls;
 
 /// <summary>
-/// Erzeugtes Cover für Einträge ohne Bild: Verlauf aus einem von acht Farbpaaren, gewählt nach dem Titel,
-/// ein angeschnittener Ring als Struktur und der Titel unten links. Gleicher Titel ergibt immer dasselbe Cover.
+/// Erzeugtes Cover für Einträge ohne Bild: gedeckter Verlauf und eine schlichte Form, beide nach dem Titel gewählt, der
+/// Titel unten links. Gleicher Titel ergibt immer dasselbe Cover.
 /// </summary>
 public sealed class CoverArt : FrameworkElement
 {
     private static readonly (Color From, Color To)[] Palette =
     [
-        (Rgb(0x5B5FEF), Rgb(0x23266B)),
-        (Rgb(0x19C3A6), Rgb(0x0C4F57)),
-        (Rgb(0xFF5D6C), Rgb(0x5E1B45)),
-        (Rgb(0xFFB547), Rgb(0x7A3410)),
-        (Rgb(0x3DDC97), Rgb(0x11524F)),
-        (Rgb(0x8E6CFF), Rgb(0x2E1C60)),
-        (Rgb(0x4FA3FF), Rgb(0x14346A)),
-        (Rgb(0xE86AD0), Rgb(0x421A52)),
+        (Rgb(0x4F6660), Rgb(0x26332F)),
+        (Rgb(0x6D6A78), Rgb(0x34323B)),
+        (Rgb(0x8C6F52), Rgb(0x46382A)),
+        (Rgb(0x66735A), Rgb(0x333A2D)),
+        (Rgb(0x506878), Rgb(0x28343C)),
+        (Rgb(0x8A5A4A), Rgb(0x452D25)),
+        (Rgb(0x5F6472), Rgb(0x2F3239)),
+        (Rgb(0x7C7A5C), Rgb(0x3E3D2E)),
+        (Rgb(0x5D5668), Rgb(0x2E2B34)),
     ];
+
+    /// <summary>Kreis mit Hügel, Welle, Bausteine, Berge; gezeichnet für 200×300 und auf jede Kachel gestreckt.</summary>
+    private static readonly Geometry[] Motifs =
+    [
+        Geometry.Parse("M92,96 A58,58 0 1 1 208,96 A58,58 0 1 1 92,96 Z M0,210 Q90,150 200,220 V300 H0 Z"),
+        Geometry.Parse("M0,150 Q60,110 110,150 T200,140 V300 H0 Z"),
+        Geometry.Parse("M30,60 H94 V124 H30 Z M102,92 H166 V156 H102 Z M62,164 H126 V228 H62 Z"),
+        Geometry.Parse("M0,240 L70,110 L112,186 L142,140 L200,226 V300 H0 Z"),
+    ];
+    private static readonly Size MotifSize = new(200, 300);
+    private static readonly Brush MotifBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x21, 255, 255, 255)));
 
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
         nameof(Title), typeof(string), typeof(CoverArt), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
@@ -52,19 +64,22 @@ public sealed class CoverArt : FrameworkElement
         var (from, to) = Palette[hash % Palette.Length];
 
         var rect = new Rect(size);
-        dc.DrawRectangle(new LinearGradientBrush(from, to, new Point(0, 0), new Point(1, 1)), null, rect);
-        DrawRing(dc, size, hash);
+        dc.DrawRectangle(new LinearGradientBrush(from, to, new Point(0, 0), new Point(0.4, 1)), null, rect);
+        DrawMotif(dc, size, hash);
         DrawGlyph(dc);
         DrawTitle(dc, size);
     }
 
-    private static void DrawRing(DrawingContext dc, Size size, int hash)
+    /// <summary>Gleichmäßig vergrößert und beschnitten: Auf breiten Kacheln bleibt der Kreis ein Kreis.</summary>
+    private static void DrawMotif(DrawingContext dc, Size size, int hash)
     {
-        double radius = Math.Max(size.Width, size.Height) * (0.45 + (hash >> 8) % 20 / 100.0);
-        var center = new Point(size.Width * (0.7 + (hash >> 4) % 30 / 100.0), size.Height * (0.15 + (hash >> 12) % 25 / 100.0));
-        var pen = new Pen(new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)), Math.Max(10, size.Width / 9));
+        double scale = Math.Max(size.Width / MotifSize.Width, size.Height / MotifSize.Height);
         dc.PushClip(new RectangleGeometry(new Rect(size)));
-        dc.DrawEllipse(null, pen, center, radius, radius);
+        dc.PushTransform(new TranslateTransform((size.Width - MotifSize.Width * scale) / 2, (size.Height - MotifSize.Height * scale) / 2));
+        dc.PushTransform(new ScaleTransform(scale, scale));
+        dc.DrawGeometry(MotifBrush, null, Motifs[(hash >> 8) % Motifs.Length]);
+        dc.Pop();
+        dc.Pop();
         dc.Pop();
     }
 
@@ -101,6 +116,12 @@ public sealed class CoverArt : FrameworkElement
             hash *= 16777619;
         }
         return (int)(hash & 0x7FFFFFFF);
+    }
+
+    private static Brush Frozen(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
     }
 
     private static Color Rgb(int rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);

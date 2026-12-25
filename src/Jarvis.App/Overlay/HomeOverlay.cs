@@ -30,7 +30,12 @@ public sealed class HomeOverlay
         _actions = actions;
     }
 
+    /// <summary>Offen direkt über der Konsole, nicht über einem Spiel, Edge oder dem Desktop.</summary>
+    public bool IsOverConsole => IsOpen && WasConsoleInFront;
+
     private bool IsOpen => _window is { IsVisible: true };
+
+    private bool WasConsoleInFront => _previousForeground == new WindowInteropHelper(_console).Handle;
 
     public void Toggle()
     {
@@ -54,8 +59,7 @@ public sealed class HomeOverlay
     public void Close()
     {
         if (!Hide()) return;
-        bool wasConsoleInFront = _previousForeground == new WindowInteropHelper(_console).Handle;
-        if (!_context.IsDemo && !wasConsoleInFront && Foreground.Restore(_previousForeground)) return;
+        if (!_context.IsDemo && !WasConsoleInFront && Foreground.Restore(_previousForeground)) return;
         ShowConsole();
     }
 

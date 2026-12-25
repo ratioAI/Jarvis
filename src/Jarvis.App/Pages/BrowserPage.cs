@@ -87,6 +87,9 @@ public sealed partial class BrowserPage : ConsolePage
 
     public override IReadOnlyList<Hint> Hints => _hints;
 
+    /// <summary>Ein Tab spielt Ton ab, auch wenn die Seite gerade nicht zu sehen ist.</summary>
+    public bool IsPlayingSound => _deck?.IsPlayingSound() == true;
+
     private static DateTimeOffset Now => DateTimeOffset.UtcNow;
 
     /// <summary>
@@ -272,7 +275,7 @@ public sealed partial class BrowserPage : ConsolePage
                 _startView.SearchButton.Focus();
                 break;
             default:
-                // Ohne fertiges WebView nimmt der Platzhalter den Fokus, sonst bliebe der Sucher an einem Knopf stehen.
+                // Ohne fertiges WebView nimmt der Platzhalter den Fokus, sonst bliebe der Fokusrahmen an einem Knopf stehen.
                 if (_deck?.Focus(_tabs.Active.Id) != true) _surface.Focus();
                 break;
         }

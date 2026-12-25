@@ -112,8 +112,7 @@ public abstract class SettingRow : Button
     private static TextBlock ValueText(string? text)
     {
         var value = new TextBlock { Text = text ?? "", MaxWidth = ValueMaxWidth, VerticalAlignment = VerticalAlignment.Center };
-        value.SetResourceReference(StyleProperty, "Text.Body");
-        value.SetResourceReference(TextBlock.ForegroundProperty, "TextDimBrush");
+        value.SetResourceReference(StyleProperty, "Text.Value");
         return value;
     }
 
@@ -165,11 +164,12 @@ public abstract class SettingRow : Button
             return true;
         }
 
-        /// <summary>Ein vorgemerkter Wert leuchtet in Akzentfarbe; ein Pfeil am Ende der Liste verblasst.</summary>
+        /// <summary>Ein vorgemerkter Wert steht in Bernstein, bis A ihn übernimmt; ein Pfeil am Ende der Liste verblasst.</summary>
         private void ShowValue()
         {
             _value.Text = _choice.ValueText;
-            _value.SetResourceReference(TextBlock.ForegroundProperty, _choice.IsPending ? "AccentBrush" : "TextDimBrush");
+            if (_choice.IsPending) _value.SetResourceReference(TextBlock.ForegroundProperty, "AmberBrush");
+            else _value.ClearValue(TextBlock.ForegroundProperty);
             _flag.Source = _choice.ValueImage;
             _flag.Visibility = _choice.ValueImage is null ? Visibility.Collapsed : Visibility.Visible;
             _left.SetResourceReference(TextBlock.ForegroundProperty, _choice.CanStep(-1) ? "TextDimBrush" : "LineBrush");
@@ -219,7 +219,7 @@ public abstract class SettingRow : Button
         {
             bool isOn = _isOn();
             _track.SetResourceReference(Border.BackgroundProperty, isOn ? "AccentBrush" : "LineBrush");
-            _knob.SetResourceReference(Shape.FillProperty, isOn ? "InkBrush" : "TextDimBrush");
+            _knob.SetResourceReference(Shape.FillProperty, isOn ? "OnAccentBrush" : "TextDimBrush");
             _knob.HorizontalAlignment = isOn ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         }
     }

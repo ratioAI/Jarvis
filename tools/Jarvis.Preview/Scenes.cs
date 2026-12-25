@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -9,6 +8,7 @@ using Jarvis.App.Overlay;
 using Jarvis.App.Pages;
 using Jarvis.App.Services;
 using Jarvis.App.Services.Demo;
+using Jarvis.App.Shell;
 using Jarvis.Core.Input;
 using Jarvis.Core.Intro;
 using Jarvis.Core.Vpn;
@@ -19,22 +19,27 @@ namespace Jarvis.Preview;
 internal static class Scenes
 {
     private static readonly TimeSpan RunningFor = TimeSpan.FromMinutes(83);
-    /// <summary>Vier Schläge Einzähler und dann der Einsatz, wie bei vielen Rocksongs; die Vorschau hat keine Musik.</summary>
-    private static readonly MusicCues IntroCues = new(
-        [TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(1000), TimeSpan.FromMilliseconds(1500), TimeSpan.FromMilliseconds(2000)],
-        TimeSpan.FromMilliseconds(2500));
-    /// <summary>Fester Abend, damit Begrüßung und Datum auf jedem Vorschaubild gleich sind.</summary>
-    private static readonly DateTime IntroEvening = new(2026, 12, 17, 21, 47, 0);
+    /// <summary>Die Vorschau hat keine Musik, deshalb zeigt sie die stumme Fassung des Starts.</summary>
+    private static readonly IntroScore IntroScore = IntroScore.From(cues: null);
 
     public static readonly IReadOnlyDictionary<string, Action<PreviewHarness>> All =
         new Dictionary<string, Action<PreviewHarness>>(StringComparer.OrdinalIgnoreCase)
         {
             ["start"] = h => h.Show(),
-            ["intro-einzaehler"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(2200)),
-            ["intro-zuendung"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(2800)),
-            ["intro-systeme"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(4600)),
-            ["intro-name"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(7300)),
-            ["intro-uebergang"] = h => ShowIntro(h, TimeSpan.FromMilliseconds(8400)),
+            ["start-haustier"] = h =>
+            {
+                h.Show();
+                ShowPet(h);
+            },
+            ["intro-dunkel"] = h => ShowIntro(h, 0),
+            ["intro-aufbau"] = h => ShowIntro(h, IntroScore.Buildup[2] + 0.1),
+            ["intro-einsatz"] = h => ShowIntro(h, IntroScore.Ignition + 0.12),
+            ["intro-lichter"] = h => ShowIntro(h, IntroScore.Beats[7] + 0.2),
+            ["intro-lichter-antwort"] = h => ShowIntro(h, IntroScore.Beats[8] + 0.2),
+            ["intro-ohne-haustier"] = h => ShowIntro(h, IntroScore.Beats[7] + 0.2, hasPet: false),
+            ["intro-ausklang"] = h => ShowIntro(h, IntroScore.Finale + 0.9),
+            ["intro-flug"] = h => ShowIntro(h, IntroScore.Takeoff + 1.1),
+            ["intro-ankunft"] = h => ShowIntro(h, IntroScore.Landing - 0.1),
             ["start-reihe"] = h =>
             {
                 h.Show();
@@ -147,10 +152,8 @@ internal static class Scenes
             ["einstellungen-ton"] = h => OpenSettings(h, SettingsArea.Sound),
             ["einstellungen-intro"] = h =>
             {
-                // Mit gewählter Musik und Namen, damit die Zeilen des Intros Werte zeigen; die Datei muss dafür nicht existieren.
-                var intro = h.Context.Settings.Intro;
-                intro.MusicPath = Path.Combine(LibraryModule.DemoFolder(h.Context.Paths), "Startmusik.mp3");
-                intro.GreetingName = "Alexander";
+                // Mit gewählter Musik, damit die Zeile einen Wert zeigt; die Datei muss dafür nicht existieren.
+                h.Context.Settings.Intro.MusicPath = Path.Combine(LibraryModule.DemoFolder(h.Context.Paths), "Startmusik.mp3");
                 OpenSettings(h, SettingsArea.Sound);
             },
             ["einstellungen-bild"] = h => OpenSettings(h, SettingsArea.Display),
@@ -159,6 +162,12 @@ internal static class Scenes
             ["einstellungen-vpn"] = h => OpenSettings(h, SettingsArea.Vpn),
             ["einstellungen-bibliothek"] = h => OpenSettings(h, SettingsArea.Library),
             ["einstellungen-system"] = h => OpenSettings(h, SettingsArea.System),
+            ["einstellungen-haustier"] = h =>
+            {
+                // Der Schalter erscheint nur, wenn der Ordner des Haustiers existiert.
+                PetPlaceholder.Write(h.Context.Paths.PetDirectory, PetPlaceholder.Still);
+                OpenSettings(h, SettingsArea.System);
+            },
             ["einstellungen-info"] = h =>
             {
                 // Lippensynchron hat einen Infotext; − zeigt ihn als Blatt.
@@ -167,9 +176,9 @@ internal static class Scenes
             },
             ["einstellungen-behalten"] = h =>
             {
-                // Kleinere Auflösung vormerken und anwenden: dann läuft die Rückfrage mit Countdown.
+                // Unter dem Aussehen steht die Auflösung. Eine kleinere vormerken und anwenden: dann läuft die Rückfrage mit Countdown.
                 OpenSettings(h, SettingsArea.Display);
-                h.Press(UiAction.Left, UiAction.Confirm);
+                h.Press(UiAction.Down, UiAction.Left, UiAction.Confirm);
             },
             ["einstellungen-koppeln"] = h =>
             {
@@ -180,21 +189,26 @@ internal static class Scenes
         };
 
     /// <summary>
-    /// Das Intro über dem Startbildschirm, so wie es <paramref name="at"/> nach dem Start der Musik aussieht. Die
-    /// Systemzeilen kommen aus den Demo-Diensten, damit das Bild zeigt, was die Konsole wirklich meldet.
+    /// Der Start, so wie er <paramref name="seconds"/> nach dem Beginn der Musik aussieht.
     /// </summary>
-    private static void ShowIntro(PreviewHarness h, TimeSpan at)
+    private static void ShowIntro(PreviewHarness h, double seconds, bool hasPet = true)
     {
+        var stage = new IntroStage(h.Window);
+        stage.SetLights(RoomLights.LoadImages());
         h.Show();
-        var context = h.Context;
-        var intro = new IntroView(isMotionReduced: false);
-        intro.SetStatus(IntroStatus.DescribeLines(context.Pads.Pads.Count, context.Library.Games.Count, context.Vpn.Current, isNetworkUp: true,
-            context.Updates.CurrentVersion.ToString()));
-        string date = IntroEvening.ToString("dddd, d. MMMM yyyy", CultureInfo.GetCultureInfo("de-DE"));
-        intro.SetGreeting(Greeting.Compose(IntroEvening, "Alexander"), date);
-        intro.Render(new IntroTimeline(IntroCues, isMotionReduced: false).ComputeFrame(at));
-        h.Window.Stage.Children.Add(intro);
+        var time = TimeSpan.FromSeconds(seconds);
+        if (hasPet) ShowPet(h, new Opening(IntroScore, () => time));
+        stage.Render(new IntroTimeline(IntroScore).ComputeFrame(time));
         PreviewHarness.Pump();
+    }
+
+    /// <summary>Die Vorschau zeichnet einen Platzhalter in ihren eigenen Ordner; echte Bilder liest sie nie.</summary>
+    private static void ShowPet(PreviewHarness h, Opening? opening = null)
+    {
+        if (!Directory.Exists(h.Context.Paths.PetDirectory)) PetPlaceholder.Write(h.Context.Paths.PetDirectory, PetPlaceholder.Still);
+        h.Context.Opening = opening;
+        PreviewHarness.WaitFor(h.Context.ReloadPet!());
+        if (!h.Window.Pet.IsShowing) throw new InvalidOperationException("Der Platzhalter ist nicht zu sehen.");
     }
 
     private static void OpenLibrary(PreviewHarness h)

@@ -8,6 +8,7 @@ using System.Windows;
 using Jarvis.App.Input;
 using Jarvis.App.Services;
 using Jarvis.App.Shell;
+using Jarvis.App.Theme;
 using Jarvis.App.Windows;
 using Jarvis.Core.Diagnostics;
 using Jarvis.Core.Settings;
@@ -58,9 +59,10 @@ public partial class App : Application
         var store = new JsonFileStore<ConsoleSettings>(paths.SettingsFile);
         var settings = store.Load();
         if (store.LastProblem is { } problem) log.Write(problem);
+        LookSwitcher.Apply(settings.Display.Look);
 
         _controller = new ControllerService(Dispatcher, log, settings.Input);
-        var context = Composition.Create(paths, settings, store, log, _controller, demo);
+        var context = Composition.Create(paths, settings, store, log, _controller, demo, isRestart: isRestart);
         context.RestartControllers = _controller.Restart;
         var window = new MainWindow(context, windowed);
         MainWindow = window;
@@ -68,6 +70,7 @@ public partial class App : Application
         // Nach einem Neustart durch den Wächter soll die Konsole sofort bedienbar sein. Die Demo fasst kein Audiogerät an,
         // und die Vorschau zeichnet das Intro in eigenen Szenen.
         if (settings.Intro.IsEnabled && !isRestart && !demo) IntroPlayer.Play(context, window);
+        else if (!demo) context.HomeMusic.Start();
         window.Show();
         _controller.Start();
         WatchForSecondInstance(window);

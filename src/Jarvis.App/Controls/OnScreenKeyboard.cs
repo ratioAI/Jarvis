@@ -13,7 +13,7 @@ namespace Jarvis.App.Controls;
 
 /// <summary>
 /// Bildschirmtastatur, unten angedockt: oben die Eingabezeile, darunter QWERTZ in drei Ebenen. Die gewählte Taste
-/// ist mit der Akzentfarbe gefüllt, weil Klammern in dem dichten Raster unruhig wirken. Getippter Text geht an
+/// ist mit der Akzentfarbe gefüllt, weil ein Rahmen in dem dichten Raster unruhig wirkt. Getippter Text geht an
 /// <see cref="Target"/> und zugleich in die eigene Eingabezeile.
 /// </summary>
 public sealed class OnScreenKeyboard : UserControl, IActionHandler, ITextTarget
@@ -249,7 +249,7 @@ public sealed class OnScreenKeyboard : UserControl, IActionHandler, ITextTarget
             Padding = new Thickness(InputPadding, 0, InputPadding, 0),
             Child = _lineViewport,
         };
-        field.SetResourceReference(Border.BackgroundProperty, "InkBrush");
+        field.SetResourceReference(Border.BackgroundProperty, "WallBrush");
         field.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         return field;
     }
@@ -340,8 +340,8 @@ public sealed class OnScreenKeyboard : UserControl, IActionHandler, ITextTarget
         bool isShiftActive = key.Kind == KeyKind.Shift && _grid.Layer == KeyboardLayer.Shifted;
         view.SetResourceReference(Border.BackgroundProperty, BackgroundOf(key, isSelected, isShiftActive));
         view.BorderThickness = new Thickness(0, 0, 0, isShiftActive && _grid.IsCapsLock ? CapsLockBar : 0);
-        view.SetResourceReference(Border.BorderBrushProperty, isSelected ? "InkBrush" : "AccentBrush");
-        ((TextBlock)view.Child).SetResourceReference(TextBlock.ForegroundProperty, isSelected ? "InkBrush" : "TextBrush");
+        view.SetResourceReference(Border.BorderBrushProperty, isSelected ? "OnAccentBrush" : "AccentBrush");
+        ((TextBlock)view.Child).SetResourceReference(TextBlock.ForegroundProperty, isSelected ? "OnAccentBrush" : "TextBrush");
     }
 
     private static string BackgroundOf(KeyDef key, bool isSelected, bool isShiftActive)

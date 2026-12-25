@@ -26,7 +26,19 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build Jarvis.sln -c Release
-      - run: dotnet test tests/Jarvis.Tests -c Release --no-build
+      - run: dotnet test tests/Jarvis.Tests -c Release --no-build --logger "trx;LogFileName=tests.trx"
+      - name: Gescheiterte Tests nennen
+        if: failure()
+        shell: pwsh
+        run: |
+          # Als Anmerkung steht der Grund auch ohne Anmeldung bei GitHub auf der Seite des Laufs.
+          $trx = 'tests/Jarvis.Tests/TestResults/tests.trx'
+          if (-not (Test-Path $trx)) { exit 0 }
+          $results = ([xml](Get-Content $trx -Raw)).TestRun.Results.UnitTestResult
+          foreach ($test in $results | Where-Object outcome -eq 'Failed') {
+            $reason = $test.Output.ErrorInfo.Message -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A'
+            Write-Host "::error::$($test.testName) ($($test.duration)): $reason"
+          }
       - name: Setup-Skripte prüfen (Parser von Windows PowerShell 5.1)
         shell: powershell
         run: |

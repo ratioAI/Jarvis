@@ -55,7 +55,8 @@ internal sealed class CursorHaloWindow : Window
             Margin = new Thickness(GlowRadius),
             Effect = new DropShadowEffect
             {
-                Color = (Color)Application.Current.FindResource("AccentColor"),
+                // Dunkler Saum statt Akzentfarbe: Auf weißen Webseiten wäre ein heller Ring sonst nicht zu sehen.
+                Color = Colors.Black,
                 BlurRadius = GlowRadius,
                 ShadowDepth = 0,
                 Opacity = 0.9,

@@ -1,186 +1,132 @@
+using Jarvis.Core.Pet;
+
 namespace Jarvis.Core.Intro;
 
 /// <summary>
-/// Zustand aller Intro-Elemente zu einem Zeitpunkt; Anteile laufen von 0 bis 1, RingTurn zählt Umdrehungen. Die Scanlinie
-/// steht bei 0 und 1 außerhalb des Schriftzugs und ist nur dazwischen zu sehen.
-/// </summary>
-public readonly record struct IntroFrame(
-    int CountInLit,
-    int CountInTotal,
-    double CoreGlow,
-    double Flash,
-    double RingsDraw,
-    double RingTurn,
-    double GridDraw,
-    double SystemsReveal,
-    double NameReveal,
-    double ScanLine,
-    double GreetingOpacity,
-    double Exit,
-    bool IsFinished);
-
-/// <summary>
-/// Berechnet das Intro als reine Funktion der Zeit. So folgt das Bild genau der Audioposition, und die Vorschau kann
-/// jeden Zeitpunkt zeichnen, ohne das Intro abzuspielen.
+/// Berechnet den Start als reine Funktion der Zeit. So folgt das Bild genau der Audioposition, und die Vorschau kann
+/// jeden Zeitpunkt zeichnen, ohne den Start abzuspielen.
 /// </summary>
 public sealed class IntroTimeline
 {
-    private static readonly TimeSpan FallbackIgnition = TimeSpan.FromMilliseconds(1200);
-    /// <summary>Ein Einsatz nach so langer Zeit ist eher ein Irrtum der Erkennung als ein langer Einzähler.</summary>
-    private static readonly TimeSpan MaxIgnition = TimeSpan.FromSeconds(8);
-    private const int EvenCountInTicks = 8;
-    private const double CountInGlow = 0.5;
-    private const double TurnsPerSecond = 0.08;
-    private const double SpinUpTurns = 0.25;
-    private const double EaseExponent = 3;
+    /// <summary>Beim Überspringen schließt sich ein schwarzer Vorhang; dahinter steht dann schon der Startbildschirm.</summary>
+    public static readonly TimeSpan CurtainClose = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan CurtainOpen = TimeSpan.FromMilliseconds(250);
 
-    private static readonly TimeSpan CoreBloomLength = TimeSpan.FromMilliseconds(400);
-    private static readonly TimeSpan FlashLength = TimeSpan.FromMilliseconds(600);
-    private static readonly TimeSpan RingsDrawLength = TimeSpan.FromMilliseconds(1200);
-    private static readonly TimeSpan SpinUpLength = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan SystemsStart = TimeSpan.FromMilliseconds(400);
-    private static readonly TimeSpan SystemsEnd = TimeSpan.FromMilliseconds(3500);
-    private static readonly TimeSpan GridDrawLength = TimeSpan.FromMilliseconds(1500);
-    private static readonly TimeSpan NameStart = TimeSpan.FromMilliseconds(3500);
-    private static readonly TimeSpan NameRevealLength = TimeSpan.FromMilliseconds(1200);
-    /// <summary>Die Zeichen erscheinen knapp hinter der Scanlinie, damit sie aussehen wie von ihr geschrieben.</summary>
-    private static readonly TimeSpan ScanLead = TimeSpan.FromMilliseconds(100);
-    private static readonly TimeSpan GreetingStart = TimeSpan.FromMilliseconds(4500);
-    private static readonly TimeSpan GreetingFadeLength = TimeSpan.FromMilliseconds(600);
-    private static readonly TimeSpan ExitStart = TimeSpan.FromMilliseconds(5500);
-    private static readonly TimeSpan ExitLength = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan SkipLength = TimeSpan.FromMilliseconds(300);
-    private static readonly TimeSpan StillEnd = TimeSpan.FromMilliseconds(1500);
-    private static readonly TimeSpan StillExitLength = TimeSpan.FromMilliseconds(500);
+    private const double RoomLightAttack = 0.06;
+    private const double RoomLightLevel = 0.46;
+    private const double IgnitionGlare = 0.42;
+    private const double IgnitionGlareSeconds = 2.2;
+    private const double BeatGlare = 0.07;
+    private const double BeatGlareSeconds = 0.3;
+    private const double SettleSeconds = 2;
 
-    private readonly bool _isMotionReduced;
-    private readonly IReadOnlyList<TimeSpan> _beats = [];
-    private readonly TimeSpan _exitStart;
-    private readonly TimeSpan _exitLength;
+    /// <summary>Bis zum Einsatz: gerade genug, dass es sich vom dunklen Zimmer abhebt, aber nicht zu erkennen ist.</summary>
+    private static readonly LightColor Moon = new(0.0004, 0.0005, 0.0010);
+    /// <summary>So viel lassen die Lichterketten vor dem Einsatz von seinem Umriss ahnen.</summary>
+    private const double OutlineShare = 0.03;
+    private const double RoomLightOnPet = 1.5;
+    /// <summary>Dieser Teil jedes Lichts kommt über Wände und Boden auch vorn bei ihm an.</summary>
+    private const double Bounce = 0.10;
+
+    private readonly LightShow _lights;
     private TimeSpan? _skippedAt;
-    private double _exitAtSkip;
 
-    /// <summary>Ohne Bewegung gibt es keinen Aufbau: alles steht ab 0 s da und blendet nach kurzer Zeit aus.</summary>
-    public IntroTimeline(MusicCues? cues, bool isMotionReduced)
+    public IntroTimeline(IntroScore score)
     {
-        _isMotionReduced = isMotionReduced;
-        if (isMotionReduced)
-        {
-            _exitStart = StillEnd - StillExitLength;
-            _exitLength = StillExitLength;
-        }
-        else
-        {
-            (Ignition, _beats) = ReadCues(cues);
-            _exitStart = Ignition + ExitStart;
-            _exitLength = ExitLength;
-        }
-        End = _exitStart + _exitLength;
+        Score = score;
+        _lights = new LightShow(score);
+        End = TimeSpan.FromSeconds(score.Landing);
     }
 
-    /// <summary>Erster großer Einsatz der Musik; ab hier laufen alle Phasen.</summary>
-    public TimeSpan Ignition { get; }
+    public IntroScore Score { get; }
 
     public TimeSpan End { get; private set; }
+
+    /// <summary>Überspringt den Rest. Ab dem Abflug ändert das nichts mehr: Der Startbildschirm kommt dann ohnehin gleich.</summary>
+    /// <returns>Ob übersprungen wurde.</returns>
+    public bool SkipAt(TimeSpan time)
+    {
+        if (_skippedAt is not null || time.TotalSeconds >= Score.Takeoff) return false;
+        _skippedAt = time;
+        End = time + CurtainClose + CurtainOpen;
+        return true;
+    }
+
+    /// <summary>Steht der fertige Startbildschirm? Beim Überspringen schon hinter dem geschlossenen Vorhang.</summary>
+    public bool HasLandedAt(TimeSpan time) =>
+        _skippedAt is { } skip ? time >= skip + CurtainClose : time.TotalSeconds >= Score.Landing;
 
     /// <param name="time">Zeit seit dem Start der Musik; ohne Musik seit dem Start der Zeitleiste.</param>
     public IntroFrame ComputeFrame(TimeSpan time)
     {
-        double exit = ComputeExit(time);
+        double curtain = ComputeCurtain(time);
         bool isFinished = time >= End;
-        if (_isMotionReduced)
+        if (_skippedAt is not null && HasLandedAt(time)) return Draw(Score.Landing + HomeEntrance.LengthSeconds, curtain, isFinished);
+        return Draw(time.TotalSeconds, curtain, isFinished);
+    }
+
+    private double ComputeCurtain(TimeSpan time)
+    {
+        if (_skippedAt is not { } skip || time <= skip) return 0;
+        var closed = skip + CurtainClose;
+        return time <= closed ? Ease.Out((time - skip) / CurtainClose) : 1 - Ease.InOut((time - closed) / CurtainOpen);
+    }
+
+    private IntroFrame Draw(double t, double curtain, bool isFinished)
+    {
+        double[] lights = _lights.ComputeLevels(t);
+        double roomLight = ComputeRoomLight(t);
+        double settled = Ease.InOut((t - Score.Finale) / SettleSeconds);
+        return new IntroFrame
         {
-            return new IntroFrame(
-                CountInLit: EvenCountInTicks, CountInTotal: EvenCountInTicks, CoreGlow: 1, Flash: 0, RingsDraw: 1,
-                RingTurn: 0, GridDraw: 1, SystemsReveal: 1, NameReveal: 1, ScanLine: 1, GreetingOpacity: 1, Exit: exit,
-                IsFinished: isFinished);
-        }
-
-        // Beim Überspringen friert der Aufbau ein, damit während des Ausblendens nichts Neues mehr einläuft.
-        TimeSpan build = _skippedAt is { } skip && time > skip ? skip : time;
-        int total = _beats.Count > 0 ? _beats.Count : EvenCountInTicks;
-        int lit = CountLitTicks(build);
-        TimeSpan nameStart = Ignition + NameStart;
-        return new IntroFrame(
-            CountInLit: lit,
-            CountInTotal: total,
-            CoreGlow: ComputeCoreGlow(build, lit, total),
-            Flash: build < Ignition ? 0 : 1 - EaseOutProgress(ComputeProgress(build, Ignition, FlashLength)),
-            RingsDraw: EaseOutProgress(ComputeProgress(build, Ignition, RingsDrawLength)),
-            RingTurn: ComputeRingTurn(time),
-            GridDraw: EaseOutProgress(ComputeProgress(build, Ignition + SystemsStart, GridDrawLength)),
-            // Schrift läuft linear ein, damit jedes Zeichen gleich lange braucht wie bei einer Schreibmaschine.
-            SystemsReveal: ComputeProgress(build, Ignition + SystemsStart, SystemsEnd - SystemsStart),
-            NameReveal: ComputeProgress(build, nameStart + ScanLead, NameRevealLength),
-            ScanLine: ComputeProgress(build, nameStart, NameRevealLength),
-            GreetingOpacity: EaseOutProgress(ComputeProgress(build, Ignition + GreetingStart, GreetingFadeLength)),
-            Exit: exit,
-            IsFinished: isFinished);
+            Curtain = curtain,
+            Flight = Ease.InOut((t - Score.Takeoff) / (Score.Landing - Score.Takeoff)),
+            Lights = lights,
+            RoomLight = roomLight,
+            Settled = settled,
+            PetLight = PetLight.Mix(ComputePetLight(t, lights, roomLight), PetLight.Calm, settled),
+            SinceTakeoff = t - Score.Takeoff,
+            IsFinished = isFinished,
+        };
     }
 
-    /// <summary>
-    /// Ein Überspringen, das später enden würde als das Intro, ändert nichts; sonst verlängerte ein Druck kurz vor
-    /// Schluss das Intro.
-    /// </summary>
-    public void SkipAt(TimeSpan time)
+    /// <summary>Auf dem Einsatz strahlt das Zimmer auf, danach hebt jeder Schlag das Licht ein wenig an.</summary>
+    private double ComputeRoomLight(double t)
     {
-        if (time + SkipLength >= End) return;
-        _exitAtSkip = ComputeExit(time);
-        _skippedAt = time;
-        End = time + SkipLength;
+        if (t <= Score.Ignition) return 0;
+        double glare = IgnitionGlare * Ease.Pulse(t, Score.Ignition, IgnitionGlareSeconds);
+        double beat = Score.Beats.LastOrDefault(at => at <= t);
+        return Math.Min(1, (t - Score.Ignition) / RoomLightAttack) * (RoomLightLevel + glare + BeatGlare * Ease.Pulse(t, beat, BeatGlareSeconds));
     }
 
-    /// <summary>Ein zu später oder fehlender Einsatz macht auch die erkannten Schläge davor fraglich.</summary>
-    private static (TimeSpan Ignition, IReadOnlyList<TimeSpan> Beats) ReadCues(MusicCues? cues)
+    /// <summary>Bis zum Einsatz leuchten die Lichter nur hinter dem Haustier, danach fällt jedes aus seiner Richtung auf das Fell.</summary>
+    private PetLight ComputePetLight(double t, double[] lights, double roomLight)
     {
-        if (cues?.FirstHit is { } hit && hit <= MaxIgnition) return (hit, cues.CountIn);
-        return (FallbackIgnition, []);
+        var lamps = Enumerable.Range(0, lights.Length).Select(i => ComputeLamp((LightCircuit)i, lights[i])).Aggregate(Add);
+        if (t <= Score.Ignition)
+            return new PetLight(Moon, Moon + lamps.Behind * OutlineShare, Moon + lamps.Left * OutlineShare, Moon + lamps.Near * OutlineShare);
+
+        var room = LightColor.White * Math.Min(1, Math.Pow(RoomLightOnPet * roomLight, LightColor.ScreenGamma));
+        var front = room + (lamps.Behind + lamps.Left + lamps.Near) * Bounce;
+        return new PetLight(LimitToCalm(front), room + lamps.Behind, room + lamps.Left, room + lamps.Near);
     }
 
-    private int CountLitTicks(TimeSpan time)
+    private static PetLight Add(PetLight a, PetLight b) => new(a.Front + b.Front, a.Behind + b.Behind, a.Left + b.Left, a.Near + b.Near);
+
+    private static LightColor LimitToCalm(LightColor light) => new(Math.Min(1, light.Red), Math.Min(1, light.Green), Math.Min(1, light.Blue));
+
+    /// <summary>Von wo und in welcher Farbe ein Licht das Haustier trifft; es liegt vor dem Fenster, Baum und Girlande sind links.</summary>
+    private static PetLight ComputeLamp(LightCircuit circuit, double level) => circuit switch
     {
-        if (_beats.Count == 0) return CountEvenTicks(time);
-        int lit = 0;
-        for (int i = 0; i < _beats.Count; i++)
-        {
-            if (_beats[i] <= time) lit++;
-        }
-        return lit;
-    }
-
-    /// <summary>Ohne erkannte Schläge laufen die Striche gleichmäßig bis zur Zündung, damit die Wartezeit sichtbar wird.</summary>
-    private int CountEvenTicks(TimeSpan time)
-    {
-        if (time >= Ignition) return EvenCountInTicks;
-        if (time <= TimeSpan.Zero) return 0;
-        return (int)(time.Ticks * EvenCountInTicks / Ignition.Ticks);
-    }
-
-    /// <summary>Der Lichtpunkt wird mit jedem Schlag heller und blüht erst bei der Zündung ganz auf.</summary>
-    private double ComputeCoreGlow(TimeSpan time, int lit, int total)
-    {
-        if (time < Ignition) return CountInGlow * lit / total;
-        return CountInGlow + (1 - CountInGlow) * EaseOutProgress(ComputeProgress(time, Ignition, CoreBloomLength));
-    }
-
-    /// <summary>Nach der Zündung drehen die Ringe erst schnell an und laufen dann gleichmäßig weiter.</summary>
-    private double ComputeRingTurn(TimeSpan time)
-    {
-        if (time <= Ignition) return 0;
-        double steady = (time - Ignition).TotalSeconds * TurnsPerSecond;
-        return steady + SpinUpTurns * EaseOutProgress(ComputeProgress(time, Ignition, SpinUpLength));
-    }
-
-    /// <summary>Nach dem Überspringen läuft der Übergang von seinem Stand aus weiter, damit nichts zurückspringt.</summary>
-    private double ComputeExit(TimeSpan time)
-    {
-        if (_skippedAt is not { } skip || time < skip) return EaseOutProgress(ComputeProgress(time, _exitStart, _exitLength));
-        return _exitAtSkip + (1 - _exitAtSkip) * EaseOutProgress(ComputeProgress(time, skip, SkipLength));
-    }
-
-    private static double ComputeProgress(TimeSpan time, TimeSpan start, TimeSpan length) =>
-        Math.Clamp((time - start) / length, 0, 1);
-
-    /// <summary>Kubisch: schneller Anfang und weiches Ende, so wirken Linien und Blenden wie eingerastet.</summary>
-    private static double EaseOutProgress(double progress) => 1 - Math.Pow(1 - progress, EaseExponent);
+        LightCircuit.Tree => new PetLight { Left = new LightColor(0.90, 0.64, 0.34) * level },
+        LightCircuit.TreeBlue => new PetLight { Left = new LightColor(0.10, 0.32, 1.50) * level },
+        LightCircuit.Garland => new PetLight { Left = new LightColor(0.50, 0.36, 0.20) * level },
+        LightCircuit.GarlandColored => new PetLight { Left = new LightColor(0.55, 0.32, 0.60) * level },
+        LightCircuit.Lantern => new PetLight { Left = new LightColor(0.45, 0.31, 0.17) * level, Behind = new LightColor(0.25, 0.17, 0.09) * level },
+        LightCircuit.Window => new PetLight { Behind = new LightColor(0.60, 0.75, 1.30) * level },
+        LightCircuit.Bench => new PetLight { Behind = new LightColor(0.95, 0.66, 0.34) * level },
+        LightCircuit.Stars => new PetLight { Behind = new LightColor(0.40, 0.18, 0.08) * level },
+        LightCircuit.CatTree => new PetLight { Near = new LightColor(1.10, 0.90, 1.05) * level },
+        _ => throw new ArgumentOutOfRangeException(nameof(circuit), circuit, null),
+    };
 }

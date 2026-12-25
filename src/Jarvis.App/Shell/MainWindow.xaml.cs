@@ -19,12 +19,13 @@ public partial class MainWindow : Window, INavigator
     public const double StageWidth = 1920;
     public const double StageHeight = 1080;
     /// <summary>
-    /// Gemeinsame Flucht von Leisten, Startseite und Intro, damit die Ringe des Intros genau im Uhrring der Leiste landen.
-    /// MainWindow.xaml setzt denselben Wert für die Leisten und muss bei einer Änderung mitgehen.
+    /// Gemeinsame Flucht von Leisten und Startseite. MainWindow.xaml setzt denselben Wert für die Leisten und muss bei
+    /// einer Änderung mitgehen.
     /// </summary>
     public const double StageMargin = 96;
     private static readonly TimeSpan PageTransition = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ToastFade = TimeSpan.FromMilliseconds(250);
     /// <summary>Feste Uhrzeit der Demo; mit Sekunden, damit Vorschaubilder den Sekundenbogen der Uhr zeigen.</summary>
     private static readonly TimeSpan DemoTimeOfDay = new(21, 47, 38);
     private const double DemoCpuPercent = 12;
@@ -34,15 +35,19 @@ public partial class MainWindow : Window, INavigator
     private readonly Stack<ConsolePage> _pages = new();
     private ConsoleSheet? _sheet;
     private IActionHandler? _hintSource;
+    /// <summary>Wartende Meldungen; null, solange sie sofort erscheinen.</summary>
+    private List<(string Text, string? Glyph, ToastKind Kind)>? _heldToasts;
 
     public MainWindow(ConsoleContext context, bool windowed)
     {
         InitializeComponent();
         _context = context;
         context.Navigator = this;
-        Finder.Instant = context.ReduceMotion;
-        Ambient.Instant = context.ReduceMotion;
-        Finder.Attach(Stage);
+        FocusOutline.Instant = context.ReduceMotion;
+        Room.Instant = context.ReduceMotion;
+        Pet.Instant = context.ReduceMotion;
+        FocusOutline.Attach(Stage);
+        Room.AddToFloor(Pet.Floor);
 
         if (windowed)
         {
@@ -72,6 +77,8 @@ public partial class MainWindow : Window, INavigator
     public ConsoleSheet? CurrentSheet => _sheet;
     public Grid NativeLayer => NativeHost;
     public double StageScale => Math.Min(ActualWidth / StageWidth, ActualHeight / StageHeight);
+
+    public event Action<TimeSpan>? ToastShown;
 
     public void Navigate(ConsolePage page)
     {
@@ -124,8 +131,23 @@ public partial class MainWindow : Window, INavigator
         }
     }
 
+    /// <summary>Ab hier warten Meldungen: Unter dem Start liefen sie ungesehen ab, und manche kommt nur einmal.</summary>
+    public void HoldToasts() => _heldToasts = [];
+
+    public void ReleaseToasts()
+    {
+        var held = _heldToasts ?? [];
+        _heldToasts = null;
+        foreach (var (text, glyph, kind) in held) ShowToast(text, glyph, kind);
+    }
+
     public void ShowToast(string text, string? glyph = null, ToastKind kind = ToastKind.Info)
     {
+        if (_heldToasts is not null)
+        {
+            _heldToasts.Add((text, glyph, kind));
+            return;
+        }
         // Ein WebView liegt als eigenes Fenster über der Bühne. Oberhalb seiner Fläche ist nur Platz für eine Meldung,
         // jede weitere läge darunter.
         if (IsNativeContentVisible) ToastLayer.Children.Clear();
@@ -135,44 +157,15 @@ public partial class MainWindow : Window, INavigator
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(250));
+            var fade = new DoubleAnimation(0, ToastFade);
             fade.Completed += (_, _) => ToastLayer.Children.Remove(toast);
             toast.BeginAnimation(OpacityProperty, fade);
         };
         timer.Start();
+        ToastShown?.Invoke(ToastDuration + ToastFade);
     }
 
-    public void SetAmbient(string? imagePath, string? seed) => Ambient.Show(imagePath, seed);
-
-    /// <summary>
-    /// Der Startbildschirm baut sich unter dem Intro schon auf. WPF zeichnet auch unter dessen deckendem Grund jeden Frame
-    /// mit, deshalb bleiben Hintergrund und Sucher mit ihren Weichzeichnern verborgen, bis das Intro durchscheint.
-    /// </summary>
-    public void ShowIntro(UIElement intro)
-    {
-        IntroLayer.Children.Add(intro);
-        IntroLayer.Visibility = Visibility.Visible;
-        SetBlurredLayersVisibility(Visibility.Hidden);
-    }
-
-    /// <summary>Ab dem Übergang des Intros ist der Startbildschirm zu sehen.</summary>
-    public void RevealStageUnderIntro() => SetBlurredLayersVisibility(Visibility.Visible);
-
-    /// <summary>Gibt dem Startbildschirm den Fokus zurück, den ihm das Fenster beim Aktivieren unter dem Intro nehmen kann.</summary>
-    public void HideIntro()
-    {
-        IntroLayer.Children.Clear();
-        IntroLayer.Visibility = Visibility.Collapsed;
-        RevealStageUnderIntro();
-        if (_sheet is null) CurrentPage?.OnShown();
-    }
-
-    /// <summary>Verborgen statt eingeklappt, damit das Layout bleibt und der Sucher seinem Ziel weiter folgt.</summary>
-    private void SetBlurredLayersVisibility(Visibility visibility)
-    {
-        Ambient.Visibility = visibility;
-        Finder.Visibility = visibility;
-    }
+    public void SetAmbient(string? imagePath, string? seed) => Room.Show(imagePath, seed);
 
     private bool IsNativeContentVisible => NativeHost.Children.OfType<UIElement>().Any(c => c.Visibility == Visibility.Visible);
 
@@ -187,6 +180,7 @@ public partial class MainWindow : Window, INavigator
         Animate(page, fromOffsetX: forward ? 40 : -40);
         if (_sheet is null) ShowHintsOf(page);
         SetAmbient(page.AmbientImage, null);
+        Room.ShowRoom(page.ShowsRoom);
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(page.OnShown));
     }
 
@@ -227,6 +221,7 @@ public partial class MainWindow : Window, INavigator
             Key.F1 => UiAction.Info,
             Key.F2 or Key.Apps => UiAction.Options,
             Key.F3 => UiAction.Search,
+            Key.F4 => UiAction.TriggerRight,
             Key.F10 => UiAction.Menu,
             Key.F11 or Key.BrowserHome => UiAction.Home,
             Key.PageUp => UiAction.PageLeft,

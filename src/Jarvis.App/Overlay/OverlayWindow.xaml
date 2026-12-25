@@ -19,7 +19,7 @@
     <Grid Background="{StaticResource OverlayDimBrush}">
         <Viewbox Stretch="Uniform">
             <Grid x:Name="Stage" Width="1920" Height="1080">
-                <Border Width="520" HorizontalAlignment="Right" Background="{StaticResource SheetBrush}"
+                <Border Width="520" HorizontalAlignment="Right" Background="{DynamicResource SheetBrush}"
                         CornerRadius="22,0,0,22" Padding="40,56,40,40">
                     <DockPanel>
                         <c:HintBar x:Name="HintRow" DockPanel.Dock="Bottom" />
@@ -27,7 +27,7 @@
                     </DockPanel>
                 </Border>
                 <Canvas IsHitTestVisible="False">
-                    <c:Viewfinder x:Name="Finder" Width="1920" Height="1080" />
+                    <c:FocusFrame x:Name="FocusOutline" Width="1920" Height="1080" />
                 </Canvas>
             </Grid>
         </Viewbox>

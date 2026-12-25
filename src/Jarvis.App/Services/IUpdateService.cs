@@ -12,7 +12,7 @@ public enum UpdateState
     UpToDate,
     Available,
     Downloading,
-    /// <summary>Geladen und geprüft; der Wächter spielt es beim nächsten Start ein.</summary>
+    /// <summary>Geladen und geprüft; der Wächter spielt es vor dem nächsten Start der Konsole ein.</summary>
     ReadyAfterRestart,
     /// <summary>Download oder Prüfung des Pakets ging schief; <see cref="IUpdateService.Problem"/> nennt den Grund.</summary>
     Failed,
