@@ -40,6 +40,13 @@ public sealed class PetBrain
     /// <summary>So lange liegt es wach, bis es sich wieder aufsetzt. Kürzer als im Sitzen: Dort gibt es nur eine kurze Schleife.</summary>
     public static readonly TimeSpan MinLying = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan MaxLying = TimeSpan.FromSeconds(75);
+    /// <summary>So lange bleibt es stehen, wenn es nur aufgestanden ist, um sich umzusehen.</summary>
+    public static readonly TimeSpan MinStanding = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan MaxStanding = TimeSpan.FromSeconds(40);
+    /// <summary>So lange schaut es nicht noch einmal traurig nach unten; öfter sähe es krank aus.</summary>
+    public static readonly TimeSpan SadPause = TimeSpan.FromMinutes(5);
+    /// <summary>So lange nach Streicheln, Spielen, einem Schreck oder einer Meldung schaut es nicht traurig: Es sähe nach einer Antwort darauf aus.</summary>
+    public static readonly TimeSpan CheerfulFor = TimeSpan.FromMinutes(1);
     /// <summary>So lange schläft es, bis es von selbst aufwacht.</summary>
     public static readonly TimeSpan MinNap = TimeSpan.FromMinutes(4);
     public static readonly TimeSpan MaxNap = TimeSpan.FromMinutes(12);
@@ -49,28 +56,45 @@ public sealed class PetBrain
     public static readonly TimeSpan MaxStep = TimeSpan.FromSeconds(1);
     /// <summary>So oft geht es spazieren oder spielt mit dem Ball, wenn es nach einer Weile etwas anderes tun will.</summary>
     public const double OutingShare = 0.35;
+    /// <summary>So oft steht es auf, um sich eine Weile umzusehen, wenn es weder spazieren geht noch spielt.</summary>
+    public const double StandShare = 0.35;
     /// <summary>So oft streckt es sich, nachdem es von selbst aufgewacht ist.</summary>
     public const double StretchShare = 0.5;
     /// <summary>Wird es innerhalb dieser Zeit müde, bricht es zu keinem Ausflug mehr auf; der längste dauert gut 22 Sekunden.</summary>
     public static readonly TimeSpan OutingLead = TimeSpan.FromSeconds(30);
-    /// <summary>So lange genießt es ein Streicheln mindestens; jeder weitere Druck verlängert es.</summary>
-    public static readonly TimeSpan StrokeLength = TimeSpan.FromSeconds(5);
+    /// <summary>So lange wirkt ein Druck nach: Kam an einer Stelle, an der es aufhören kann, so lange keiner mehr, hört es auf.</summary>
+    public static readonly TimeSpan StrokeLength = TimeSpan.FromSeconds(1.5);
+    /// <summary>So lange schnurrt es, wenn es sich gerade nicht streicheln lässt, etwa unterwegs: einmal aus- und eingeatmet.</summary>
+    public static readonly TimeSpan PurrLength = TimeSpan.FromSeconds(3);
     /// <summary>So lange schläft es nach dem Streicheln noch weiter, damit es nicht davon aufzuwachen scheint.</summary>
     public static readonly TimeSpan SleepAfterStroke = TimeSpan.FromMinutes(1);
     /// <summary>Über so viele Bilder blendet eine Reaktion in die laufende Folge ein (250 ms bei 12 Bildern je Sekunde).</summary>
     public const int FadeFrames = 3;
     public const int MinQuietLoops = 1;
-    public const int MaxQuietLoops = 3;
+    public const int MaxQuietLoops = 2;
 
-    /// <summary>Kleine Bewegungen, die das Haustier von sich aus macht, mit ihrer Häufigkeit.</summary>
-    private static readonly (string Name, int Weight)[] Fidgets =
+    /// <summary>Kleine Bewegungen und Blicke, die das Haustier in einer Haltung von sich aus macht, mit ihrer Häufigkeit.</summary>
+    private static readonly (string Pose, string Name, int Weight)[] Fidgets =
     [
-        (PetClips.Blink, 4),
-        (PetClips.SlowBlink, 2),
-        (PetClips.TailTwitch, 2),
-        (PetClips.LickNose, 1),
-        (PetClips.LookAtYou, 1),
+        (PetClips.Sit, PetClips.Blink, 6),
+        (PetClips.Sit, PetClips.SlowBlink, 3),
+        (PetClips.Sit, PetClips.TailTwitch, 1),
+        (PetClips.Sit, PetClips.LickNose, 2),
+        (PetClips.Sit, PetClips.LookAtYou, 2),
+        (PetClips.Sit, PetClips.GazeLeft, 4),
+        (PetClips.Sit, PetClips.GazeRight, 4),
+        (PetClips.Sit, PetClips.Listen, 4),
+        (PetClips.Sit, PetClips.GazeDown, 1),
+        (PetClips.Lie, PetClips.GazeLeftLie, 4),
+        (PetClips.Lie, PetClips.GazeRightLie, 3),
+        (PetClips.Lie, PetClips.ListenLie, 4),
+        (PetClips.Lie, PetClips.GazeDownLie, 1),
+        (PetClips.SideUp, PetClips.GazeSideUp, 1),
+        (PetClips.Stand, PetClips.GazeLeftStand, 4),
+        (PetClips.Stand, PetClips.GazeRightStand, 4),
+        (PetClips.Stand, PetClips.GazeDownStand, 1),
     ];
+    private static readonly string[] SadGazes = [PetClips.GazeDown, PetClips.GazeDownLie, PetClips.GazeDownStand];
 
     private readonly PetManifest _manifest;
     private readonly int _fps;
@@ -81,8 +105,16 @@ public sealed class PetBrain
     private enum Purpose { Stay, GetUp, SleepOn }
 
     private readonly PetClip _sit;
-    private readonly PetClip? _lookUp, _lookAtYou, _turnLeft, _turnRight;
-    private readonly PetClip? _sitUp, _settleSide, _rollBack, _riseSide, _sitDown;
+    private readonly PetClip? _lookAtYou;
+    private readonly PetClip? _sitUp, _settleSide, _rollBack, _riseSide, _standUp, _sitDown;
+    /// <summary>Wie es zu einer Meldung hochschaut, je Haltung.</summary>
+    private readonly Dictionary<string, PetClip> _lookUps = [];
+    /// <summary>
+    /// Was läuft, solange eine Folge auf ihrem Haltebild wartet: Es atmet und bewegt die Ohren. Fehlt die Schleife, steht das Bild.
+    /// </summary>
+    private readonly Dictionary<PetClip, PetClip> _holdLoops = [];
+    /// <summary>Wohin es den Kopf dreht, wenn jemand nach langer Pause etwas drückt, je Haltung.</summary>
+    private readonly Dictionary<string, IReadOnlyList<PetClip>> _turns = [];
     private readonly IReadOnlyList<PetClip> _toSide, _outings, _lyingGames;
     /// <summary>Wege vom Sitzen auf den Bauch: tretelnd oder über das Aufstehen und eine Drehung im Kreis.</summary>
     private readonly List<IReadOnlyList<PetClip>> _waysDown = [];
@@ -91,7 +123,7 @@ public sealed class PetBrain
     /// <summary>Die Schleife je Haltung, die das Haustier einnehmen und auch wieder verlassen kann.</summary>
     private readonly Dictionary<string, PetClip> _loops = [];
     private readonly Dictionary<string, Bed> _beds = [];
-    private readonly List<(PetClip Clip, int Weight)> _fidgets = [];
+    private readonly Dictionary<string, List<(PetClip Clip, int Weight)>> _fidgets = [];
     /// <summary>Wie es sich in welcher Haltung streicheln lässt.</summary>
     private readonly Dictionary<string, Enjoyment> _enjoyments = [];
 
@@ -108,11 +140,19 @@ public sealed class PetBrain
     private DateTimeOffset _clipStart;
     /// <summary>Was nach der laufenden Folge fest geplant ist, etwa Drehen und Hinlegen nach dem Aufstehen.</summary>
     private readonly Queue<PetClip> _planned = new();
+    /// <summary>Die Folge, die gerade auf ihrem Haltebild wartet, während statt des Bilds ihre Schleife läuft.</summary>
+    private PetClip? _held;
     /// <summary>Zeitpunkt, zu dem das Bild nach dem Haltebild begonnen hat; null, solange noch nicht gehalten wurde.</summary>
     private DateTimeOffset? _resumedAt;
+    /// <summary>Bis zu diesem Bild läuft die Folge, bevor sich entscheidet, wie es weitergeht; meist ist es ihr letztes.</summary>
+    private int _stopAfter;
     private PetFrame? _fadeFrom;
+    /// <summary>Das Bild, mit dem die Überblendung beginnt.</summary>
+    private int _fadeStart;
     private string _pose = PetClips.Sit;
     private int _quietLoopsLeft;
+    private PetClip? _lastFidget;
+    private DateTimeOffset _sadAgainAt = DateTimeOffset.MinValue;
     private Purpose _plan;
     /// <summary>Der zuletzt gewählte Schlafplatz; auf der Seite entscheidet er, ob es liegen bleibt oder weiter auf den Rücken rollt.</summary>
     private string? _bed;
@@ -127,8 +167,8 @@ public sealed class PetBrain
     private DateTimeOffset? _startleAt;
     private DateTimeOffset _lastStartle = DateTimeOffset.MinValue;
     private bool _turnPending;
-    /// <summary>Es wurde gestreichelt, kann es aber noch nicht zeigen, etwa weil es gerade spazieren geht.</summary>
-    private bool _strokePending;
+    /// <summary>Es wurde gestreichelt, kann es aber noch nicht zeigen, etwa weil es gerade spazieren geht. Danach ist es vergessen.</summary>
+    private DateTimeOffset? _strokePendingUntil;
     private DateTimeOffset _strokeUntil = DateTimeOffset.MinValue;
     private Enjoyment? _enjoyment;
 
@@ -147,13 +187,17 @@ public sealed class PetBrain
 
         _sit = Usable(PetClips.Sit, PetClips.Sit, PetClips.Sit)
             ?? throw new ArgumentException("Die Beschreibung hat keine Folge sit.", nameof(manifest));
-        _lookUp = Usable(PetClips.LookUp, PetClips.Sit, PetClips.Sit);
         _lookAtYou = Usable(PetClips.LookAtYou, PetClips.Sit, PetClips.Sit);
-        _turnLeft = Usable(PetClips.TurnLeft, PetClips.Sit, PetClips.Sit);
-        _turnRight = Usable(PetClips.TurnRight, PetClips.Sit, PetClips.Sit);
-        foreach (var (name, weight) in Fidgets)
+        AddReactions(PetClips.Sit, PetClips.LookUp, PetClips.TurnLeft, PetClips.TurnRight);
+        AddReactions(PetClips.Stand, PetClips.LookUpStand, PetClips.GazeLeftStand, PetClips.GazeRightStand);
+        AddHoldLoop(_lookUps.GetValueOrDefault(PetClips.Sit), PetClips.LookingUp);
+        AddHoldLoop(_lookUps.GetValueOrDefault(PetClips.Stand), PetClips.LookingUpStand);
+        AddHoldLoop(_lookAtYou, PetClips.LookingAtYou);
+        foreach (var (pose, name, weight) in Fidgets)
         {
-            if (Usable(name, PetClips.Sit, PetClips.Sit) is { } clip) _fidgets.Add((clip, weight));
+            if (Usable(name, pose, pose) is not { } clip) continue;
+            if (!_fidgets.TryGetValue(pose, out var ofPose)) _fidgets[pose] = ofPose = [];
+            ofPose.Add((clip, weight));
         }
 
         _sitUp = Usable(PetClips.SitUp, PetClips.Lie, PetClips.Sit);
@@ -165,23 +209,24 @@ public sealed class PetBrain
         _lyingGames = Present(Usable(PetClips.BallLie, PetClips.Lie, PetClips.Lie));
 
         _loops[PetClips.Sit] = _sit;
-        var standUp = Usable(PetClips.StandUp, PetClips.Sit, PetClips.Stand);
+        _standUp = Usable(PetClips.StandUp, PetClips.Sit, PetClips.Stand);
         _sitDown = Usable(PetClips.SitDown, PetClips.Stand, PetClips.Sit);
-        bool canStand = standUp is not null && _sitDown is not null && FindLoop(PetClips.Stand) is not null;
+        bool canStand = _standUp is not null && _sitDown is not null && FindLoop(PetClips.Stand) is not null;
         if (canStand) _loops[PetClips.Stand] = FindLoop(PetClips.Stand)!;
 
         if (Usable(PetClips.LieDown, PetClips.Sit, PetClips.Lie) is { } lieDown) _waysDown.Add([lieDown]);
         if (canStand && Usable(PetClips.Lower, PetClips.Stand, PetClips.Lie) is { } lower)
-            _waysDown.Add(Present(standUp, Usable(PetClips.Circle, PetClips.Stand, PetClips.Stand), lower));
+            _waysDown.Add(Present(_standUp, Usable(PetClips.Circle, PetClips.Stand, PetClips.Stand), lower));
 
         _stretch = Usable(PetClips.StretchLie, PetClips.Lie, PetClips.Lie) is { } stretchLie && _sitUp is not null ? [stretchLie, _sitUp] : [];
         var onAllFours = Present(Usable(PetClips.Arch, PetClips.Stand, PetClips.Stand), Usable(PetClips.Bow, PetClips.Stand, PetClips.Stand));
-        if (canStand && _stretch.Count > 0 && onAllFours.Count > 0) _stretch = [.. _stretch, standUp!, .. onAllFours, _sitDown!];
+        if (canStand && _stretch.Count > 0 && onAllFours.Count > 0) _stretch = [.. _stretch, _standUp!, .. onAllFours, _sitDown!];
 
         AddBeds();
         AddEnjoyments();
         _clip = _sit;
         _clipStart = start;
+        _stopAfter = _sit.Frames;
     }
 
     /// <summary>Die Folge, wenn es sie gibt und sie wirklich von der einen in die andere Haltung führt.</summary>
@@ -189,6 +234,17 @@ public sealed class PetBrain
         _manifest.Find(name) is { } clip && clip.Start == from && clip.End == to ? clip : null;
 
     private PetClip? FindLoop(string pose) => Usable(pose, pose, pose) is { Loop: true } loop ? loop : null;
+
+    private void AddHoldLoop(PetClip? clip, string loop)
+    {
+        if (clip is { Hold: not null } && FindLoop(loop) is { } alive) _holdLoops[clip] = alive;
+    }
+
+    private void AddReactions(string pose, string lookUp, string turnLeft, string turnRight)
+    {
+        if (Usable(lookUp, pose, pose) is { } up) _lookUps[pose] = up;
+        _turns[pose] = Present(Usable(turnLeft, pose, pose), Usable(turnRight, pose, pose));
+    }
 
     /// <summary>Trägt alle Schlafplätze ein, zu denen es einen Weg hin und wieder zurück bis in den Sitz gibt.</summary>
     private void AddBeds()
@@ -220,6 +276,7 @@ public sealed class PetBrain
     {
         AddAwakeEnjoyment(PetClips.Sit, PetClips.StrokeBegin, PetClips.Stroked, PetClips.StrokeEnd);
         AddAwakeEnjoyment(PetClips.Lie, PetClips.StrokeBeginLie, PetClips.StrokedLie, PetClips.StrokeEndLie);
+        AddAwakeEnjoyment(PetClips.Stand, PetClips.StrokeBeginStand, PetClips.StrokedStand, PetClips.StrokeEndStand);
         AddQuietEnjoyment(PetClips.SideUp, PetClips.StrokeSideUp);
         AddQuietEnjoyment(PetClips.Sleep, PetClips.StrokeSleep);
         AddQuietEnjoyment(PetClips.Side, PetClips.StrokeSide);
@@ -245,8 +302,10 @@ public sealed class PetBrain
     /// <summary>Ob es Bilder dafür hat; ältere Bilderpakete haben keine.</summary>
     public bool CanBeStroked => _enjoyments.Count > 0;
 
-    /// <summary>Schnurrt vom ersten Druck an, auch wenn es sich erst später streicheln lässt, bis es genug hatte.</summary>
-    public bool IsPurring => _strokePending || (_enjoyment is { } enjoyment && (_clip == enjoyment.Begin || _clip == enjoyment.Enjoy));
+    /// <summary>Schnurrt vom ersten Druck an, auch wenn es sich gerade nicht streicheln lässt.</summary>
+    public bool IsPurring => _strokePendingUntil is not null || IsEnjoying;
+
+    private bool IsEnjoying => _enjoyment is { } enjoyment && (_clip == enjoyment.Begin || _clip == enjoyment.Enjoy);
 
     /// <summary>Übernimmt das Haustier in der Haltung, in der sein Auftritt beim Start geendet hat.</summary>
     public void TakeOver(string pose)
@@ -283,7 +342,8 @@ public sealed class PetBrain
         _turnPending = false;
         if (_changeAt < at + SleepAfterStroke) _changeAt = at + SleepAfterStroke;
         _strokeUntil = at + StrokeLength;
-        if (!IsPurring) _strokePending = true;
+        CheerUp(at);
+        if (!IsEnjoying) _strokePendingUntil = at + PurrLength;
     }
 
     /// <summary>Eine Meldung erscheint und ist <paramref name="visibleFor"/> lang zu sehen.</summary>
@@ -291,6 +351,7 @@ public sealed class PetBrain
     {
         var until = at + visibleFor;
         if (until > _toastUntil) _toastUntil = until;
+        CheerUp(until);
         // Eine Meldung weckt es sanft: Es wacht auf, sobald der laufende Atemzug zu Ende ist.
         if (_shown is null || !IsAsleep) return;
         if (_changeAt > at) _changeAt = at;
@@ -319,11 +380,12 @@ public sealed class PetBrain
 
         var frame = new PetFrame(_clip.Name, number);
         _shown = frame;
-        // Auf dem Haltebild steht es still, sonst rückte es dort in jedem Takt vor und wieder zurück.
+        // Auf dem Haltebild steht es still, sonst rückte es dort in jedem Takt vor und wieder zurück. Seine Schleife beginnt mit ihm.
         var next = number == _clip.Hold ? null : _manifest.FindNext(frame);
-        if (number > FadeFrames) _fadeFrom = null;
+        int faded = number - _fadeStart;
+        if (faded >= FadeFrames) _fadeFrom = null;
         var picture = _fadeFrom is { } under
-            ? new PetPicture(frame, under, (number - 1 + progress) / FadeFrames)
+            ? new PetPicture(frame, under, (faded + progress) / FadeFrames)
             : new PetPicture(frame, null, 1);
         return next is null ? picture : picture with { Next = next, Progress = progress };
     }
@@ -339,15 +401,31 @@ public sealed class PetBrain
 
         var clip = _clip;
         var planned = new Queue<PetClip>(_planned);
-        int number = last.Number;
+        int number = last.Number, stopAfter = _stopAfter;
+        var held = _held;
         while (frames.Count < count)
         {
             number++;
-            if (number > clip.Frames)
+            var at = _lastAdvance + Offset(frames.Count);
+            if (held is not null && at >= OccasionEnd(held))
             {
-                clip = AfterEnjoying(clip, _lastAdvance + Offset(frames.Count))
-                    ?? (planned.TryDequeue(out var next) ? next : LoopOf(clip.End));
+                (clip, number, stopAfter) = (held, held.Hold!.Value + 1, held.Frames);
+                held = null;
+            }
+            else if (number > stopAfter && held is not null) number = 1;
+            else if (number > stopAfter && WaitsAt(clip, stopAfter) && at < OccasionEnd(clip))
+            {
+                held = clip;
+                clip = _holdLoops[clip];
+                (number, stopAfter) = (1, clip.Frames);
+            }
+            else if (number > stopAfter && WaitsAt(clip, stopAfter)) stopAfter = clip.Frames;
+            else if (number > stopAfter && GoesOnHalfway(clip, stopAfter, at)) stopAfter = clip.Frames;
+            else if (number > stopAfter)
+            {
+                clip = AfterEnjoying(clip, at) ?? (planned.TryDequeue(out var next) ? next : LoopOf(clip.End));
                 number = 1;
+                stopAfter = FirstStopOf(clip);
             }
             frames.Add(new PetFrame(clip.Name, number));
         }
@@ -371,7 +449,7 @@ public sealed class PetBrain
     {
         if (_enjoyment?.End is { } end && _pose == end.Start) _pose = end.End;
         _enjoyment = null;
-        _strokePending = false;
+        _strokePendingUntil = null;
     }
 
     private void Restart(DateTimeOffset now)
@@ -387,20 +465,14 @@ public sealed class PetBrain
     /// <summary>Anlässe, die die laufende Folge sofort unterbrechen.</summary>
     private void React(DateTimeOffset now)
     {
-        if (_strokePending && IsInPlace && _enjoyments.TryGetValue(_clip.End, out var enjoyment))
-        {
-            _strokePending = false;
-            _enjoyment = enjoyment;
-            _strokeUntil = now + StrokeLength;
-            Interrupt(enjoyment.Begin ?? enjoyment.Enjoy, now);
-            return;
-        }
-        // Unterwegs passt der Anfang des Hochschauens nicht, denn das zeigt es sitzend auf seinem Platz.
-        bool sitsThrough = _clip.Start == PetClips.Sit && _clip.End == PetClips.Sit && _clip.Shift is null;
-        if (now < _toastUntil && _lookUp is not null && sitsThrough && _clip != _lookUp)
+        if (_held is { } held && now >= OccasionEnd(held)) StopHolding(held);
+        if (now >= _strokePendingUntil) _strokePendingUntil = null;
+        if (_strokePendingUntil is not null && BeginEnjoying(now)) return;
+        // Unterwegs passt der Anfang des Hochschauens nicht, denn das zeigt es auf seinem Platz.
+        if (now < _toastUntil && IsInPlace && _lookUps.TryGetValue(_pose, out var lookUp) && (_held ?? _clip) != lookUp)
         {
             _turnPending = false;
-            Interrupt(_lookUp, now);
+            Interrupt(lookUp, now);
             return;
         }
         // Erst wenn es liegt: Beim Einschlafen und beim Ablegen des Kopfs passt der Anfang des Aufschreckens nicht.
@@ -410,6 +482,7 @@ public sealed class PetBrain
             // Mal steht es danach auf, mal horcht es nur und schläft weiter.
             _plan = now - _lastStartle < StartleMemory || Random() < 0.5 ? Purpose.GetUp : Purpose.SleepOn;
             _lastStartle = now;
+            CheerUp(now);
             Interrupt((bed.Startle ?? bed.Wake)!, now);
             return;
         }
@@ -417,33 +490,59 @@ public sealed class PetBrain
         {
             _turnPending = false;
             // Läuft schon eine Bewegung, verfällt das Kopfdrehen: Zwei Bewegungen hintereinander wirken aufgezogen.
-            if (_clip == _sit && PickTurn() is { } turn) Interrupt(turn, now);
+            if (_clip == LoopOf(_pose) && _turns.TryGetValue(_pose, out var turns) && turns.Count > 0) Interrupt(Pick(turns), now);
         }
     }
 
-    /// <summary>Es bleibt in seiner Haltung an seinem Platz und spielt nicht: Dann lässt sich jederzeit etwas anderes anfangen.</summary>
-    private bool IsInPlace => _clip.Start == _clip.End && _clip.Shift is null && _clip.Ball is null;
-
-    private PetClip? PickTurn()
+    /// <summary>Lässt sich streicheln, wenn es gerade kann; sonst false.</summary>
+    private bool BeginEnjoying(DateTimeOffset now)
     {
-        if (_turnLeft is null || _turnRight is null) return _turnLeft ?? _turnRight;
-        return Random() < 0.5 ? _turnLeft : _turnRight;
+        PetClip begin;
+        int first = 1;
+        if (_enjoyment is { Begin: { } raise, End: { } sink } && _clip == sink)
+        {
+            // Der Kopf sinkt so schnell, wie er sich hebt: Von dort, wo er gerade ist, kommt er wieder hoch.
+            begin = raise;
+            first = Math.Max(1, raise.Frames + 1 - _shown!.Value.Number);
+        }
+        else if (IsInPlace && _enjoyments.TryGetValue(_pose, out var enjoyment))
+        {
+            _enjoyment = enjoyment;
+            begin = enjoyment.Begin ?? enjoyment.Enjoy;
+        }
+        else return false;
+
+        _strokePendingUntil = null;
+        _strokeUntil = now + StrokeLength;
+        Interrupt(begin, now, first);
+        return true;
     }
 
-    private void Interrupt(PetClip clip, DateTimeOffset now)
+    /// <summary>Es bleibt in seiner Haltung an seinem Platz und spielt nicht: Dann lässt sich jederzeit etwas anderes anfangen.</summary>
+    private bool IsInPlace => _clip.Start == _clip.End && _clip.Ball is null && (_clip.Shift is not { } shift || shift.All(x => x == shift[0]));
+
+    private void Interrupt(PetClip clip, DateTimeOffset now, int first = 1)
     {
         var from = _shown;
         _planned.Clear();
-        Start(clip, now);
+        Start(clip, now - Offset(first - 1));
         _fadeFrom = from;
+        _fadeStart = first;
     }
 
     /// <summary>Die laufende Folge ist zu Ende: Was als Nächstes kommt, beginnt nahtlos bei <paramref name="at"/>.</summary>
     private void Continue(DateTimeOffset at)
     {
+        if (GoesOnHolding(at)) return;
+        if (GoesOnHalfway(_clip, _stopAfter, at))
+        {
+            _stopAfter = _clip.Frames;
+            return;
+        }
         if (AfterEnjoying(_clip, at) is { } enjoying)
         {
-            Start(enjoying, at);
+            if (_stopAfter < _clip.Frames) Interrupt(enjoying, at);
+            else Start(enjoying, at);
             return;
         }
         if (_planned.TryDequeue(out var planned))
@@ -465,14 +564,52 @@ public sealed class PetBrain
         var next = _pose switch
         {
             PetClips.Sit => AfterSitting(at, isLoop),
-            PetClips.Lie => AfterLying(at),
-            PetClips.Stand => _sitDown,
-            PetClips.SideUp => _plan == Purpose.SleepOn || IsSleepy(at) ? EnterFromSide() : _riseSide,
+            PetClips.Lie => AfterLying(at, isLoop),
+            PetClips.Stand => AfterStanding(at, isLoop),
+            PetClips.SideUp => AfterLyingOnItsSide(at, isLoop),
             _ => AfterSleeping(at, isLoop),
         };
         if (next is null) Rest(at);
         else Start(next, at);
     }
+
+    /// <summary>Beginnt oder wiederholt die Schleife statt des Haltebilds, oder lässt die Folge weiterlaufen, wenn der Anlass vorbei ist.</summary>
+    private bool GoesOnHolding(DateTimeOffset at)
+    {
+        var waiting = _held ?? (WaitsAt(_clip, _stopAfter) ? _clip : null);
+        if (waiting is null) return false;
+        if (at >= OccasionEnd(waiting))
+        {
+            if (_held is null) _stopAfter = _clip.Frames;
+            else StopHolding(waiting);
+            return true;
+        }
+        Start(_holdLoops[waiting], at);
+        _held = waiting;
+        _pose = waiting.End;
+        return true;
+    }
+
+    private bool WaitsAt(PetClip clip, int stopAfter) => stopAfter == clip.Hold && _holdLoops.ContainsKey(clip);
+
+    /// <summary>Der Anlass ist vorbei: Von dort, wo die Schleife gerade ist, geht es mit dem Bild nach dem Haltebild weiter.</summary>
+    private void StopHolding(PetClip held)
+    {
+        Interrupt(held, OccasionEnd(held), held.Hold!.Value + 1);
+        _stopAfter = held.Frames;
+    }
+
+    /// <summary>
+    /// Beim Streicheln reibt es den Kopf erst zur einen, dann zur anderen Seite. In der Mitte der Schleife steht er gerade,
+    /// deshalb kann es schon dort aufhören.
+    /// </summary>
+    private int FirstStopOf(PetClip clip)
+    {
+        if (_holdLoops.ContainsKey(clip)) return clip.Hold!.Value;
+        return _enjoyment is { End: not null } enjoyment && clip == enjoyment.Enjoy ? clip.Frames / 2 : clip.Frames;
+    }
+
+    private bool GoesOnHalfway(PetClip clip, int stopAfter, DateTimeOffset at) => stopAfter < clip.Frames && at < _strokeUntil;
 
     /// <summary>Was beim Streicheln auf eine seiner Folgen folgt; null, wenn sie nicht dazugehört oder es damit vorbei ist.</summary>
     private PetClip? AfterEnjoying(PetClip clip, DateTimeOffset at)
@@ -485,16 +622,31 @@ public sealed class PetBrain
 
     private PetClip? AfterSitting(DateTimeOffset at, bool isLoop)
     {
-        if (at < _toastUntil && _lookUp is not null) return _lookUp;
+        if (at < _toastUntil && _lookUps.GetValueOrDefault(PetClips.Sit) is { } lookUp) return lookUp;
         if (PickGame(_outings, MinSitting, MaxSitting, at) is { } outing) return outing;
+        if (_loops.ContainsKey(PetClips.Stand) && at >= _changeAt && !IsSleepy(at + OutingLead) && Random() < StandShare) return _standUp;
         if (_loops.ContainsKey(PetClips.Lie) && (at >= _changeAt || (_beds.Count > 0 && IsSleepy(at)))) return Begin(Pick(_waysDown));
-        if (!isLoop || PickFidget() is not { } fidget) return null;
+        if (!isLoop || PickFidget(at) is not { } fidget) return null;
         if (fidget == _lookAtYou)
             _gazeUntil = at + Offset((fidget.Hold ?? 1) - 1) + Between(MinGaze, MaxGaze);
         return fidget;
     }
 
-    private PetClip? AfterLying(DateTimeOffset at)
+    private PetClip? AfterStanding(DateTimeOffset at, bool isLoop)
+    {
+        if (at < _toastUntil && _lookUps.GetValueOrDefault(PetClips.Stand) is { } lookUp) return lookUp;
+        if (at >= _changeAt || IsSleepy(at)) return _sitDown;
+        return isLoop ? PickFidget(at) : null;
+    }
+
+    private PetClip? AfterLyingOnItsSide(DateTimeOffset at, bool isLoop)
+    {
+        // Es schaut sich höchstens einmal um, dann schläft es weiter oder steht auf.
+        if (isLoop && _lastFidget?.End != PetClips.SideUp && PickFidget(at) is { } fidget) return fidget;
+        return _plan == Purpose.SleepOn || IsSleepy(at) ? EnterFromSide() : _riseSide;
+    }
+
+    private PetClip? AfterLying(DateTimeOffset at, bool isLoop)
     {
         if ((_plan == Purpose.SleepOn || (_plan == Purpose.Stay && IsSleepy(at))) && PickBed())
             return _bed is PetClips.Side or PetClips.Back ? Pick(_toSide) : _beds[_bed!].Enter;
@@ -503,7 +655,8 @@ public sealed class PetBrain
         _isRested = false;
         if (stretches) return Begin(_stretch);
         if (_plan == Purpose.Stay && PickGame(_lyingGames, MinLying, MaxLying, at) is { } game) return game;
-        return _plan == Purpose.GetUp || at >= _changeAt ? _sitUp : null;
+        if (_plan == Purpose.GetUp || at >= _changeAt) return _sitUp;
+        return isLoop ? PickFidget(at) : null;
     }
 
     /// <summary>
@@ -514,6 +667,7 @@ public sealed class PetBrain
         if (games.Count == 0 || at < _changeAt || IsSleepy(at + OutingLead) || Random() >= OutingShare) return null;
         var game = Pick(games);
         _changeAt = at + Offset(game.Frames) + Between(min, max);
+        CheerUp(at + Offset(game.Frames));
         return game;
     }
 
@@ -552,6 +706,7 @@ public sealed class PetBrain
         _changeAt = at + _pose switch
         {
             PetClips.Sit => Between(MinSitting, MaxSitting),
+            PetClips.Stand => Between(MinStanding, MaxStanding),
             _ when IsAsleep => Between(MinNap, MaxNap),
             _ => Between(MinLying, MaxLying),
         };
@@ -577,22 +732,40 @@ public sealed class PetBrain
 
     private static IReadOnlyList<PetClip> Present(params PetClip?[] clips) => clips.OfType<PetClip>().ToList();
 
-    private PetClip? PickFidget()
+    /// <summary>Wählt eine kleine Bewegung für die Haltung, nach Möglichkeit nicht dieselbe wie eben.</summary>
+    private PetClip? PickFidget(DateTimeOffset at)
     {
-        if (_fidgets.Count == 0) return null;
-        double pick = Random() * _fidgets.Sum(fidget => fidget.Weight);
-        foreach (var (clip, weight) in _fidgets)
+        if (!_fidgets.TryGetValue(_pose, out var options)) return null;
+        if (at < _sadAgainAt) options = options.Where(option => !SadGazes.Contains(option.Clip.Name)).ToList();
+        if (options.Count > 1) options = options.Where(option => option.Clip != _lastFidget).ToList();
+        if (options.Count == 0) return null;
+
+        _lastFidget = options[^1].Clip;
+        double pick = Random() * options.Sum(option => option.Weight);
+        foreach (var (clip, weight) in options)
         {
-            if (pick < weight) return clip;
+            if (pick < weight)
+            {
+                _lastFidget = clip;
+                break;
+            }
             pick -= weight;
         }
-        return _fidgets[^1].Clip;
+        if (SadGazes.Contains(_lastFidget.Name)) _sadAgainAt = at + SadPause;
+        return _lastFidget;
+    }
+
+    private void CheerUp(DateTimeOffset at)
+    {
+        if (_sadAgainAt < at + CheerfulFor) _sadAgainAt = at + CheerfulFor;
     }
 
     private void Start(PetClip clip, DateTimeOffset at)
     {
         _clip = clip;
         _clipStart = at;
+        _stopAfter = FirstStopOf(clip);
+        _held = null;
         _resumedAt = null;
         _fadeFrom = null;
         // Die Haltung gilt schon beim Beginn: Wird die Folge abgebrochen, geht es in der Haltung weiter, auf die sie zuläuft.
@@ -607,13 +780,13 @@ public sealed class PetBrain
     private bool TryFrame(DateTimeOffset now, out int number, out double progress, out DateTimeOffset end)
     {
         progress = 0;
-        int hold = _clip.Hold ?? 0;
+        int hold = _holdLoops.ContainsKey(_clip) ? 0 : _clip.Hold ?? 0;
         if (_resumedAt is null)
         {
             number = FrameAt(now - _clipStart);
             if (hold > 0 && number > hold)
             {
-                var occasionEnd = OccasionEnd();
+                var occasionEnd = OccasionEnd(_clip);
                 if (now < occasionEnd)
                 {
                     number = hold;
@@ -635,16 +808,16 @@ public sealed class PetBrain
         {
             number = FrameAt(now - _clipStart);
             progress = ProgressAt(now - _clipStart);
-            end = _clipStart + Offset(_clip.Frames);
+            end = _clipStart + Offset(_stopAfter);
         }
-        return number <= _clip.Frames;
+        return number <= _stopAfter;
     }
 
-    /// <summary>Bis wann der Anlass andauert, der die laufende Folge auf ihrem Haltebild stehen lässt.</summary>
-    private DateTimeOffset OccasionEnd()
+    /// <summary>Bis wann der Anlass andauert, der eine Folge auf ihrem Haltebild warten lässt.</summary>
+    private DateTimeOffset OccasionEnd(PetClip clip)
     {
-        if (_clip == _lookUp) return _toastUntil;
-        if (_clip == _lookAtYou) return _gazeUntil;
+        if (_lookUps.ContainsValue(clip)) return _toastUntil;
+        if (clip == _lookAtYou) return _gazeUntil;
         return DateTimeOffset.MinValue;
     }
 
