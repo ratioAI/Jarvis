@@ -10,8 +10,8 @@ public static class PurrSynth
 
     private const int Breaths = 4;
     private const double BreathSeconds = 3.0;
-    /// <summary>Leiser als ein Gespräch im Fernsehen, aber auch über kleine Lautsprecher noch zu hören.</summary>
-    private const double Peak = 0.3;
+    /// <summary>Sehr leise, wie eine Katze im selben Zimmer: kaum lauter als die Musik, die beim Schnurren zurücktritt.</summary>
+    private const double Peak = 0.05;
     /// <summary>Kein Stoß gleicht dem anderen ganz, sonst klingt es nach Motor.</summary>
     private const double Unevenness = 0.12;
     private const double PulseSeconds = 0.12;
