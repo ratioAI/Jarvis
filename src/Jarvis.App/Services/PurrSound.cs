@@ -19,7 +19,7 @@ public sealed class PurrSound
 {
     private const int OutputLatencyMilliseconds = 100;
     private static readonly TimeSpan FadeIn = TimeSpan.FromSeconds(0.7);
-    private static readonly TimeSpan FadeOut = TimeSpan.FromSeconds(1.8);
+    private static readonly TimeSpan FadeOut = TimeSpan.FromSeconds(1);
 
     private readonly FileLog _log;
     private readonly DispatcherTimer _release = new() { Interval = FadeOut + TimeSpan.FromMilliseconds(2 * OutputLatencyMilliseconds) };

@@ -51,6 +51,10 @@ internal static class PetPlaceholder
         [PetClips.Stand] = -10,
         [PetClips.Stroked] = -30,
         [PetClips.StrokedLie] = 10,
+        [PetClips.StrokedStand] = -40,
+        [PetClips.LookingUp] = -LookUpShift,
+        [PetClips.LookingAtYou] = -LookUpShift,
+        [PetClips.LookingUpStand] = -10 - LookUpShift,
     };
     /// <summary>So weit läuft die Figur nach links und wieder zurück, in Bildpunkten.</summary>
     private const double WalkDistance = 1200;
@@ -65,7 +69,7 @@ internal static class PetPlaceholder
 
     public static readonly IReadOnlyList<PetClip> All =
     [
-        new(PetClips.Sit, 48, true, null, PetClips.Sit, PetClips.Sit),
+        new(PetClips.Sit, 96, true, null, PetClips.Sit, PetClips.Sit),
         new(PetClips.Blink, 5, false, null, PetClips.Sit, PetClips.Sit),
         new(PetClips.SlowBlink, 40, false, null, PetClips.Sit, PetClips.Sit),
         new(PetClips.LickNose, 13, false, null, PetClips.Sit, PetClips.Sit),
@@ -73,9 +77,19 @@ internal static class PetPlaceholder
         new(PetClips.TurnLeft, 30, false, null, PetClips.Sit, PetClips.Sit),
         new(PetClips.LookUp, 12, false, 7, PetClips.Sit, PetClips.Sit),
         new(PetClips.LookAtYou, 12, false, 7, PetClips.Sit, PetClips.Sit),
-        new(PetClips.TailTwitch, 16, false, null, PetClips.Sit, PetClips.Sit),
+        new(PetClips.LookingUp, 36, true, null, PetClips.LookingUp, PetClips.LookingUp),
+        new(PetClips.LookingAtYou, 36, true, null, PetClips.LookingAtYou, PetClips.LookingAtYou),
+        new(PetClips.GazeLeft, 60, false, null, PetClips.Sit, PetClips.Sit),
+        new(PetClips.GazeRight, 60, false, null, PetClips.Sit, PetClips.Sit),
+        new(PetClips.Listen, 84, false, null, PetClips.Sit, PetClips.Sit),
+        new(PetClips.GazeDown, 96, false, null, PetClips.Sit, PetClips.Sit),
+        new(PetClips.TailTwitch, 24, false, null, PetClips.Sit, PetClips.Sit),
         new(PetClips.LieDown, 112, false, null, PetClips.Sit, PetClips.Lie),
-        new(PetClips.Lie, 36, true, null, PetClips.Lie, PetClips.Lie),
+        new(PetClips.Lie, 72, true, null, PetClips.Lie, PetClips.Lie),
+        new(PetClips.GazeLeftLie, 54, false, null, PetClips.Lie, PetClips.Lie),
+        new(PetClips.GazeRightLie, 54, false, null, PetClips.Lie, PetClips.Lie),
+        new(PetClips.ListenLie, 66, false, null, PetClips.Lie, PetClips.Lie),
+        new(PetClips.GazeDownLie, 84, false, null, PetClips.Lie, PetClips.Lie),
         new(PetClips.SitUp, 32, false, null, PetClips.Lie, PetClips.Sit),
         new(PetClips.FallAsleep, 44, false, null, PetClips.Lie, PetClips.Sleep),
         new(PetClips.Sleep, 44, true, null, PetClips.Sleep, PetClips.Sleep),
@@ -84,7 +98,8 @@ internal static class PetPlaceholder
         new(PetClips.StartleLying, 36, false, null, PetClips.Sleep, PetClips.Lie),
         new(PetClips.RollOver, 50, false, null, PetClips.Lie, PetClips.SideUp),
         new(PetClips.FlopOver, 36, false, null, PetClips.Lie, PetClips.SideUp),
-        new(PetClips.SideUp, 36, true, null, PetClips.SideUp, PetClips.SideUp),
+        new(PetClips.SideUp, 72, true, null, PetClips.SideUp, PetClips.SideUp),
+        new(PetClips.GazeSideUp, 56, false, null, PetClips.SideUp, PetClips.SideUp),
         new(PetClips.SettleSide, 44, false, null, PetClips.SideUp, PetClips.Side),
         new(PetClips.Side, 44, true, null, PetClips.Side, PetClips.Side),
         new(PetClips.SideEar, 44, false, null, PetClips.Side, PetClips.Side),
@@ -109,7 +124,12 @@ internal static class PetPlaceholder
         new(PetClips.StartleBack, 36, false, null, PetClips.Back, PetClips.SideUp),
         new(PetClips.StandUp, 27, false, null, PetClips.Sit, PetClips.Stand),
         new(PetClips.SitDown, 27, false, null, PetClips.Stand, PetClips.Sit),
-        new(PetClips.Stand, 36, true, null, PetClips.Stand, PetClips.Stand),
+        new(PetClips.Stand, 72, true, null, PetClips.Stand, PetClips.Stand),
+        new(PetClips.LookUpStand, 12, false, 7, PetClips.Stand, PetClips.Stand),
+        new(PetClips.LookingUpStand, 36, true, null, PetClips.LookingUpStand, PetClips.LookingUpStand),
+        new(PetClips.GazeLeftStand, 56, false, null, PetClips.Stand, PetClips.Stand),
+        new(PetClips.GazeRightStand, 56, false, null, PetClips.Stand, PetClips.Stand),
+        new(PetClips.GazeDownStand, 72, false, null, PetClips.Stand, PetClips.Stand),
         new(PetClips.LookAround, 81, false, null, PetClips.Stand, PetClips.Stand),
         new(PetClips.Arch, 40, false, null, PetClips.Stand, PetClips.Stand),
         new(PetClips.Bow, 53, false, null, PetClips.Stand, PetClips.Stand),
@@ -124,6 +144,9 @@ internal static class PetPlaceholder
         new(PetClips.StrokeBeginLie, 16, false, null, PetClips.Lie, PetClips.StrokedLie),
         new(PetClips.StrokedLie, 48, true, null, PetClips.StrokedLie, PetClips.StrokedLie),
         new(PetClips.StrokeEndLie, 24, false, null, PetClips.StrokedLie, PetClips.Lie),
+        new(PetClips.StrokeBeginStand, 16, false, null, PetClips.Stand, PetClips.StrokedStand),
+        new(PetClips.StrokedStand, 48, true, null, PetClips.StrokedStand, PetClips.StrokedStand),
+        new(PetClips.StrokeEndStand, 24, false, null, PetClips.StrokedStand, PetClips.Stand),
         new(PetClips.StrokeSideUp, 46, false, null, PetClips.SideUp, PetClips.SideUp),
         new(PetClips.StrokeSleep, 44, false, null, PetClips.Sleep, PetClips.Sleep),
         new(PetClips.StrokeSide, 44, false, null, PetClips.Side, PetClips.Side),
@@ -220,16 +243,17 @@ internal static class PetPlaceholder
 
         double headX = clip.Name switch
         {
-            PetClips.TurnLeft => -TurnShift * swing,
-            PetClips.TurnRight => TurnShift * swing,
+            PetClips.TurnLeft or PetClips.GazeLeft or PetClips.GazeLeftLie or PetClips.GazeLeftStand => -TurnShift * swing,
+            PetClips.TurnRight or PetClips.GazeRight or PetClips.GazeRightLie or PetClips.GazeRightStand or PetClips.GazeSideUp => TurnShift * swing,
             _ => 0,
         };
         double headY = -breath + HeadDrops[clip.Start] + (HeadDrops[clip.End] - HeadDrops[clip.Start]) * progress;
-        if (clip.Name is PetClips.LookUp or PetClips.LookAtYou) headY -= LookUpShift * swing;
+        if (clip.Name is PetClips.LookUp or PetClips.LookAtYou or PetClips.LookUpStand or PetClips.Listen or PetClips.ListenLie) headY -= LookUpShift * swing;
+        if (clip.Name is PetClips.GazeDown or PetClips.GazeDownLie or PetClips.GazeDownStand) headY += LookUpShift * swing;
         bool eyesShut = clip.Name switch
         {
             PetClips.Blink or PetClips.SlowBlink or PetClips.StrokeSideUp => swing > 0.5,
-            _ => (progress > 0.5 ? clip.End : clip.Start) is PetClips.Stroked or PetClips.StrokedLie or PetClips.Sleep or PetClips.Side or PetClips.Loaf or PetClips.Curl or PetClips.Back,
+            _ => (progress > 0.5 ? clip.End : clip.Start) is PetClips.Stroked or PetClips.StrokedLie or PetClips.StrokedStand or PetClips.Sleep or PetClips.Side or PetClips.Loaf or PetClips.Curl or PetClips.Back,
         };
 
         var visual = new DrawingVisual();
