@@ -344,7 +344,7 @@ public sealed class PetManifestTests : IDisposable
         Assert.Contains(wordInProblem, Problem(WriteMotion((clip, field, json))));
 
     [Fact]
-    public void FindNext_KnowsWhereEachPictureMovesTo()
+    public void FindNextAndPrevious_KnowWhereEachPictureMovesToAndComesFrom()
     {
         PetClip loop = new("sit", 3, true, null, "sit", "sit") { Motion = [1, 1, 1] };
         PetClip once = new("blink", 3, false, null, "sit", "sit") { Motion = [1, 0, 1] };
@@ -356,6 +356,13 @@ public sealed class PetManifestTests : IDisposable
         Assert.Null(pet.FindNext(new("blink", 2)));   // bewegt sich nicht
         Assert.Null(pet.FindNext(new("blink", 3)));   // was danach kommt, gehört zu einer anderen Folge
         Assert.Null(pet.FindNext(new("lie", 1)));
+
+        Assert.Equal(new PetFrame("sit", 1), pet.FindPrevious(new("sit", 2)));
+        Assert.Equal(new PetFrame("sit", 3), pet.FindPrevious(new("sit", 1)));
+        Assert.Equal(new PetFrame("blink", 1), pet.FindPrevious(new("blink", 2)));
+        Assert.Null(pet.FindPrevious(new("blink", 3)));   // davor stand es still
+        Assert.Null(pet.FindPrevious(new("blink", 1)));
+        Assert.Null(pet.FindPrevious(new("lie", 1)));
     }
 
     [Fact]

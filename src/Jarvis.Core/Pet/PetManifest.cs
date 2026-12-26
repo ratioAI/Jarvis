@@ -203,6 +203,14 @@ public sealed class PetManifest
         return clip.Loop ? frame with { Number = 1 } : null;
     }
 
+    /// <summary>Das Bild, aus dem sich <paramref name="frame"/> heranbewegt; null, wenn es davor stillstand oder die Folge erst beginnt.</summary>
+    public PetFrame? FindPrevious(PetFrame frame)
+    {
+        if (Find(frame.Clip) is not { } clip || (frame.Number == 1 && !clip.Loop)) return null;
+        var previous = frame with { Number = frame.Number == 1 ? clip.Frames : frame.Number - 1 };
+        return FindNext(previous) is null ? null : previous;
+    }
+
     /// <summary>
     /// Lage auf der Bühne: Das Haustier wird <paramref name="shownHeight"/> hoch, seine Pfoten stehen auf
     /// <paramref name="pawLineY"/>, der rechte Bildrand liegt auf <paramref name="rightEdge"/>.
