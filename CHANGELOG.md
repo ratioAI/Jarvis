@@ -2,7 +2,7 @@
 
 Wichtige Änderungen an Jarvis. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 
-## [Unreleased]
+## [0.3.0] – 2026-12-27
 
 ### Neu
 
