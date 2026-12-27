@@ -10,16 +10,17 @@ public class PurrSynthTests
     public void Render_LoopsWithoutAClick()
     {
         Assert.InRange(Purr.Length / (double)PurrSynth.SampleRate, 8, 20);
-        Assert.Equal(0, Purr[0], 0.001);
-        Assert.Equal(0, Purr[^1], 0.001);
+        Assert.Equal(0, Purr[0], 0.0002);
+        Assert.Equal(0, Purr[^1], 0.0002);
         double biggestStep = Purr.Zip(Purr.Skip(1), (a, b) => Math.Abs(b - a)).Max();
-        Assert.InRange(biggestStep, 0, 0.05);
+        Assert.InRange(biggestStep, 0, 0.008);
     }
 
     [Fact]
     public void Render_IsQuietAndDeep()
     {
-        Assert.InRange(Purr.Max(Math.Abs), 0.05, 0.35);
+        // Ein echter Kater schnurrt sehr leise, still darf es aber nicht sein.
+        Assert.InRange(Purr.Max(Math.Abs), 0.03, 0.06);
         // Fast alles liegt unter 300 Hz; was darüber liegt, klänge nach Rasseln.
         Assert.InRange(ShareBelow(300), 0.95, 1);
     }

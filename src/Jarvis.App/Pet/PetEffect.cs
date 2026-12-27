@@ -15,13 +15,15 @@ internal sealed class PetEffect : ShaderEffect
 {
     private static readonly PixelShader Shader = new() { UriSource = new Uri("pack://application:,,,/Jarvis;component/Assets/Pet/PetMotion.ps") };
 
-    // Die Nummern sind die Register s0 bis s5 und c0 bis c6 in PetMotion.fx.
+    // Die Nummern sind die Register s0 bis s7 und c0 bis c7 in PetMotion.fx.
     private static readonly DependencyProperty HereProperty = Texture(nameof(Here), 0);
     private static readonly DependencyProperty NextProperty = Texture(nameof(Next), 1);
     private static readonly DependencyProperty UnderProperty = Texture(nameof(Under), 2);
     private static readonly DependencyProperty HereLightProperty = Texture(nameof(HereLight), 3);
     private static readonly DependencyProperty NextLightProperty = Texture(nameof(NextLight), 4);
     private static readonly DependencyProperty MotionProperty = Texture(nameof(Motion), 5);
+    private static readonly DependencyProperty MotionBeforeProperty = Texture(nameof(MotionBefore), 6);
+    private static readonly DependencyProperty MotionAfterProperty = Texture(nameof(MotionAfter), 7);
     private static readonly DependencyProperty AreaProperty = Constant("Area", 0);
     private static readonly DependencyProperty PictureProperty = Constant("Picture", 1);
     private static readonly DependencyProperty MomentProperty = Constant("Moment", 2);
@@ -29,6 +31,7 @@ internal sealed class PetEffect : ShaderEffect
     private static readonly DependencyProperty BehindProperty = Constant("Behind", 4);
     private static readonly DependencyProperty LeftProperty = Constant("Left", 5);
     private static readonly DependencyProperty NearProperty = Constant("Near", 6);
+    private static readonly DependencyProperty AroundProperty = Constant("Around", 7);
 
     public PetEffect()
     {
@@ -36,7 +39,8 @@ internal sealed class PetEffect : ShaderEffect
         foreach (var property in new[]
         {
             HereProperty, NextProperty, UnderProperty, HereLightProperty, NextLightProperty, MotionProperty,
-            AreaProperty, PictureProperty, MomentProperty, FrontProperty, BehindProperty, LeftProperty, NearProperty,
+            MotionBeforeProperty, MotionAfterProperty, AreaProperty, PictureProperty, MomentProperty, FrontProperty, BehindProperty,
+            LeftProperty, NearProperty, AroundProperty,
         }) UpdateShaderValue(property);
         Illuminate(PetLight.Calm);
     }
@@ -50,6 +54,8 @@ internal sealed class PetEffect : ShaderEffect
     public Brush? HereLight { get => Get(HereLightProperty); set => SetValue(HereLightProperty, value); }
     public Brush? NextLight { get => Get(NextLightProperty); set => SetValue(NextLightProperty, value); }
     public Brush? Motion { get => Get(MotionProperty); set => SetValue(MotionProperty, value); }
+    public Brush? MotionBefore { get => Get(MotionBeforeProperty); set => SetValue(MotionBeforeProperty, value); }
+    public Brush? MotionAfter { get => Get(MotionAfterProperty); set => SetValue(MotionAfterProperty, value); }
 
     /// <summary>Größe eines Bilds und um wie viele Bildpunkte das nächste und das untere daneben stehen.</summary>
     public void Arrange(Rect area, Size picture, double nextShift, double underShift)
@@ -61,6 +67,14 @@ internal sealed class PetEffect : ShaderEffect
     /// <param name="range">So weit bewegt sich eine Stelle beim vollen Ausschlag der Bewegungskarte.</param>
     /// <param name="mix">Anteil des Bilds über dem unteren.</param>
     public void MoveTo(double progress, double range, double mix) => SetValue(MomentProperty, new Point4D(progress, range, mix, 0));
+
+    /// <summary>
+    /// Der Schritt vor und der nach dem laufenden: voller Ausschlag ihrer Bewegungskarten und wie weit das Bild dabei rückt.
+    /// Damit geht die Bewegung an jedem Bild gleich schnell weiter.
+    /// </summary>
+    /// <param name="before">0, wenn es davor stillstand; unter 0, wenn die Karte noch nicht geladen ist.</param>
+    public void Connect(double before, double after, double shiftBefore, double shiftAfter) =>
+        SetValue(AroundProperty, new Point4D(before, after, shiftBefore, shiftAfter));
 
     public void Illuminate(PetLight light)
     {

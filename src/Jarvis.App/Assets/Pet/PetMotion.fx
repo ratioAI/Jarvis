@@ -8,6 +8,8 @@ sampler2D Under : register(s2);
 sampler2D HereLight : register(s3);
 sampler2D NextLight : register(s4);
 sampler2D Motion : register(s5);
+sampler2D MotionBefore : register(s6);
+sampler2D MotionAfter : register(s7);
 
 float4 Area : register(c0);     // gezeichneter Ausschnitt: links, oben, Breite, Höhe
 float4 Picture : register(c1);  // Breite und Höhe eines Bilds, dann wie weit das nächste und das untere daneben stehen
@@ -16,6 +18,7 @@ float4 Front : register(c3);
 float4 Behind : register(c4);
 float4 Left : register(c5);
 float4 Near : register(c6);
+float4 Around : register(c7);   // voller Ausschlag der Karten davor und danach (unter 0: unbekannt), dann wie weit es dabei rückt
 
 static const float ScreenGamma = 2.2;
 static const float Middle = 128.0 / 255.0;
@@ -37,10 +40,35 @@ float4 LookSoft(sampler2D image, float2 at, float2 spread)
         + Look(image, at + float2(spread.x, -spread.y)) + Look(image, at + float2(-spread.x, spread.y)));
 }
 
+// Der Weg an einer Stelle der Karte und im dritten Wert, welches der beiden Bilder sie besser zeigt.
+float3 Swing(sampler2D map, float2 at, float range)
+{
+    float3 cell = tex2Dlod(map, float4(at / Picture.xy, 0, 0)).rgb;
+    return float3((cell.rg - Middle) * FullSwing * range, cell.b);
+}
+
 float3 FindWay(float2 at)
 {
-    float3 cell = tex2Dlod(Motion, float4(at / Picture.xy, 0, 0)).rgb;
-    return float3((cell.rg - Middle) * FullSwing * Moment.y, cell.b);
+    return Swing(Motion, at, Moment.y);
+}
+
+// Das Tempo an einem Bild aus dem Weg davor und dem danach. Wo es steht oder umkehrt, ist es 0: So schwingt nichts über.
+float2 Meet(float2 before, float2 after)
+{
+    float2 both = before * after;
+    return step(0.0001, both) * 2 * both / (abs(before + after) + 0.0001) * sign(before);
+}
+
+// Wie weit eine Stelle in diesem Augenblick neben der geraden Strecke liegt, damit ihr Tempo an keinem Bild springt.
+float2 Bend(float2 start, float2 way)
+{
+    float2 full = way + float2(Picture.z, 0), goal = start + way;
+    float2 before = Swing(MotionBefore, start, Around.x).xy, after = Swing(MotionAfter, goal, Around.y).xy;
+    before = Swing(MotionBefore, start - 0.5 * before, Around.x).xy + float2(Around.z, 0);
+    after = Swing(MotionAfter, goal + 0.5 * after, Around.y).xy + float2(Around.w, 0);
+    float2 first = Meet(Around.x < 0 ? full : before, full), last = Meet(full, Around.y < 0 ? full : after);
+    float done = Moment.x, left = 1 - done;
+    return done * left * (left * first - done * last + (done - left) * full);
 }
 
 // Rot, Grün und Blau der Karte: Licht von hinten, von links und aus der Nähe; der Rest kommt von vorn.
@@ -63,6 +91,8 @@ float4 main(float2 uv : TEXCOORD) : COLOR
     float2 middle = at;
     for (int i = 0; i < 4; i++) middle = at + (0.5 - Moment.x) * FindWay(middle).xy;
     float3 way = FindWay(middle);
+    at -= Bend(at - Moment.x * way.xy, way.xy);
+    way = FindWay(at + (0.5 - Moment.x) * way.xy);
     // Von hier aus gerechnet und nicht von der Mitte: So ist am Anfang und am Ende genau das jeweilige Bild zu sehen.
     float2 from = at - Moment.x * way.xy, to = at + (1 - Moment.x) * way.xy;
 

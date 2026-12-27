@@ -48,7 +48,7 @@ internal sealed class PetView : Canvas
     /// <summary>Was gerade zu sehen ist, damit neues Licht darauf fallen kann.</summary>
     private (PetImage Top, PetImage? Under, double Mix)? _shown;
     /// <summary>Welche Bilder die Grafikkarte gerade hat.</summary>
-    private (PetImage Top, PetImage? Under, PetImage? Next)? _loaded;
+    private (PetImage Top, PetImage? Under, PetImage? Next, PetImage? Before)? _loaded;
     private bool _isShaderBroken;
     private PetLight _light = PetLight.Calm;
     private long _litAt;
@@ -114,7 +114,7 @@ internal sealed class PetView : Canvas
         bool isSmooth = IsSmooth;
         _motion.Visibility = isSmooth ? Visibility.Visible : Visibility.Collapsed;
         _image.Visibility = isSmooth ? Visibility.Collapsed : Visibility.Visible;
-        if (isSmooth) Move(picture, top, under, picture.Next is { } next ? find(next) : null);
+        if (isSmooth) Move(picture, top, under, find);
         else if (_shown != (top, under, picture.Mix))
         {
             _shown = (top, under, picture.Mix);
@@ -154,6 +154,7 @@ internal sealed class PetView : Canvas
         _ball.Source = null;
         _ball.Visibility = Visibility.Collapsed;
         _effect.Here = _effect.Next = _effect.Under = _effect.HereLight = _effect.NextLight = _effect.Motion = null;
+        _effect.MotionBefore = _effect.MotionAfter = null;
         _loaded = null;
         _shown = null;
         _mixed = null;
@@ -189,34 +190,52 @@ internal sealed class PetView : Canvas
         SetTop(element, box.Top);
     }
 
-    /// <summary>Stellt die Grafikkarte auf den Augenblick zwischen <paramref name="top"/> und <paramref name="next"/> ein.</summary>
-    private void Move(PetPicture picture, PetImage top, PetImage? under, PetImage? next)
+    /// <summary>Stellt die Grafikkarte auf den Augenblick zwischen <paramref name="top"/> und dem nächsten Bild ein.</summary>
+    private void Move(PetPicture picture, PetImage top, PetImage? under, Func<PetFrame, PetImage?> find)
     {
         var manifest = _manifest!;
+        var next = picture.Next is { } coming ? find(coming) : null;
         bool isMoving = next is not null && top.MotionMap is not null;
+        var frameBefore = isMoving ? manifest.FindPrevious(picture.Frame) : null;
+        var frameAfter = isMoving ? manifest.FindNext(picture.Next!.Value) : null;
+        var before = frameBefore is { } earlier ? find(earlier) : null;
         double shift = manifest.ShiftOf(picture.Frame), width = manifest.Width, height = manifest.Height;
         double nextShift = isMoving ? manifest.ShiftOf(picture.Next!.Value) - shift : 0;
         double underShift = under is null ? 0 : manifest.ShiftOf(picture.Under!.Value) - shift;
-        double range = isMoving ? manifest.Find(picture.Frame.Clip)!.Motion![picture.Frame.Number - 1] : 0;
+        double range = isMoving ? RangeOf(picture.Frame) : 0;
 
-        // So breit, dass beide Bilder hineinpassen: Unterwegs rückt der Ausschnitt mit.
-        var area = new Rect(Math.Min(0, nextShift), 0, width + Math.Abs(nextShift), height);
-        double scale = _home.Width / width;
-        Put(_motion, new PetBox(_home.Left + (shift + area.X) * scale, _home.Top, area.Width * scale, area.Height * scale));
+        // So groß, dass beide Bilder hineinpassen, und mit ganzzahligen Kanten: Auf halben Bildpunkten verrutschte WPF den
+        // Ausschnitt, und unterwegs ruckte das Tier bei jedem Bild.
+        double scale = _home.Width / width, origin = _home.Left + shift * scale;
+        double left = Math.Floor(origin + Math.Min(0, nextShift) * scale), right = Math.Ceiling(origin + (width + Math.Max(0, nextShift)) * scale);
+        double bottom = Math.Ceiling(_home.Top + height * scale);
+        Put(_motion, new PetBox(left, _home.Top, right - left, bottom - _home.Top));
+        var area = new Rect((left - origin) / scale, 0, (right - left) / scale, (bottom - _home.Top) / scale);
 
-        if (_loaded != (top, under, next))
+        if (_loaded != (top, under, next, before))
         {
-            _loaded = (top, under, next);
+            _loaded = (top, under, next, before);
             _effect.Here = Paper(top.Picture);
             _effect.Next = Paper((next ?? top).Picture);
             _effect.Under = Paper((under ?? top).Picture);
             _effect.HereLight = Paper(top.LightMap ?? EvenLight);
             _effect.NextLight = Paper((next ?? top).LightMap ?? EvenLight);
             _effect.Motion = Paper(top.MotionMap ?? EvenLight);
+            _effect.MotionBefore = Paper(before?.MotionMap ?? EvenLight);
+            _effect.MotionAfter = Paper(next?.MotionMap ?? EvenLight);
         }
         _effect.Arrange(area, new Size(width, height), nextShift, underShift);
         _effect.MoveTo(isMoving ? picture.Progress : 0, range, under is null ? 1 : picture.Mix);
+        _effect.Connect(
+            StepRange(frameBefore, before), frameAfter is null ? 0 : StepRange(picture.Next, next),
+            frameBefore is { } from ? shift - manifest.ShiftOf(from) : 0,
+            frameAfter is { } to ? manifest.ShiftOf(to) - manifest.ShiftOf(picture.Next!.Value) : 0);
     }
+
+    private double RangeOf(PetFrame frame) => _manifest!.Find(frame.Clip)!.Motion![frame.Number - 1];
+
+    /// <summary>Voller Ausschlag der Bewegungskarte eines benachbarten Schritts, wie <see cref="PetEffect.Connect"/> ihn erwartet.</summary>
+    private double StepRange(PetFrame? frame, PetImage? image) => frame is not { } step ? 0 : image?.MotionMap is null ? -1 : RangeOf(step);
 
     private static ImageBrush Paper(BitmapSource image)
     {
